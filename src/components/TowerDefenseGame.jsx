@@ -174,7 +174,7 @@ export function TowerDefenseGame({ onBack, playerName }) {
 
 function DefensePowerIcon({ type }) {
   const canvas = useRef(null);
-  useEffect(() => { drawDefensePowerIcon(canvas.current.getContext("2d"), type); }, [type]);
-  return <canvas ref={canvas} className="td-power-symbol" width="44" height="44" aria-hidden="true" />;
+  useEffect(() => { const ctx = canvas.current.getContext("2d"); ctx.setTransform(2, 0, 0, 2, 0, 0); drawDefensePowerIcon(ctx, type); }, [type]);
+  return <canvas ref={canvas} className="td-power-symbol" width="88" height="88" aria-hidden="true" />;
 }
 export default TowerDefenseGame;

@@ -44,7 +44,7 @@ export const DEFENSE_TYPES = Object.freeze({
   magnet: { ...POWER_UPS.magnet, cost: 175, damage: 12, cooldown: .75, range: 2.7, symbol: "M", description: "Shock a targeted enemy and pull it back along its route. Shared recovery prevents permanent trapping." },
   pierce: { ...POWER_UPS.pierce, cost: 210, damage: 18, cooldown: 1.15, range: 3.8, symbol: "I", description: "Piercing rounds hit five enemies and ignore half their armor." },
   vampirism: { ...POWER_UPS.vampirism, cost: 180, damage: 16, cooldown: .8, range: 2.8, symbol: "V", description: "Drain bolts restore 1 core health after every four enemies this defense defeats." },
-  longArms: { ...POWER_UPS.longArms, cost: 155, damage: 18, cooldown: .7, range: 1.7, symbol: "L", description: "A close-range sweep damages every enemy around this defense." },
+  longArms: { ...POWER_UPS.longArms, cost: 155, damage: 13, cooldown: .95, range: 1.7, symbol: "L", description: "A close-range sweep damages every enemy around this defense." },
   ammoSurge: { ...POWER_UPS.ammoSurge, cost: 190, damage: 5, cooldown: .35, range: 3.2, symbol: "A", description: "A three-shot barrage rechecks its target priority after each shot. Upgrades add shots to each barrage." },
   phaseWalk: { ...POWER_UPS.phaseWalk, cost: 225, damage: 24, cooldown: .95, range: 3.4, symbol: "W", description: "Phase bolts bypass armor and Warden protection, then leave a short damaging phase burn." },
 });

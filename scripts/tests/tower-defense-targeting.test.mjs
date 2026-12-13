@@ -212,5 +212,5 @@ test("sprays and all-nearby sweeps ignore an injected target mode and keep their
   const near = Array.from({ length: 4 }, (_, index) => enemy(sweep, { x: 2.3 + index * .1, hp: 1000 + index * 10, distance: index + 1 }));
   const outside = enemy(sweep, { x: 7, y: 8, hp: 1, distance: 20 });
   stepDefense(sweep, .01);
-  near.forEach((unit, index) => assert.equal(unit.hp, 1000 + index * 10 - 18)); assert.equal(outside.hp, 1);
+  near.forEach((unit, index) => assert.equal(unit.hp, 1000 + index * 10 - 13)); assert.equal(outside.hp, 1);
 });

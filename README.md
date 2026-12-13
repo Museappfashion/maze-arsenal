@@ -379,6 +379,17 @@ mode progress remain untouched. Use 1–9, 0, minus, and the displayed letters
 to choose defenses; S cycles 1× / 2× / 3×. Current and next statistics remain
 visible before an upgrade. Playtime counts real active seconds at every speed.
 
+Tower Defense artwork now includes twenty distinct defense machines and
+matching sharp shop icons, visible upgrade fittings, aiming and recoil,
+clearer routes, themed cores, and more readable enemy health and status effects.
+Terrain keeps each original maze's palette. Orbital Ruins has floating pads
+and bridges over stars; Emerald Wilds has thicker trees around its terrain.
+
+Long Arms now deals **13 damage per sweep** with a **0.95-second base cooldown**
+(previously 18 damage every 0.7 seconds). It still hits every enemy in range,
+costs 155 energy, and has six upgrade tiers. The same slower attack rate and
+reduced damage carry through its upgrades.
+
 Pausing shades the frozen battlefield without a pause dialog or text. Use
 Resume in the sidebar, or Space / P with the board focused, to continue.
 Selecting an aimed defense exposes four target priorities:
@@ -432,6 +443,11 @@ Validation:
 npm run verify
 node --test scripts/tests/*.test.mjs
 ```
+
+Optional native Canvas visual checks for all four Tower Defense maps and all
+twenty icons are in `scripts/tests/tower-defense-rendering.mjs`. Set
+`GAME_CANVAS_MODULE_PATH` to a separately installed `@napi-rs/canvas/index.js`
+to run them; the game itself has no native Canvas dependency.
 
 Browser scenarios use a locally available Playwright installation through
 `PLAYWRIGHT_MODULE_PATH`: `first-player-identity-browser.mjs`,

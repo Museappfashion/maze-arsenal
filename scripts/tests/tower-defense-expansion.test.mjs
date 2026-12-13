@@ -95,9 +95,32 @@ test("Vampirism repairs on real killing blows and cannot overfill the core",()=>
 
 test("Long Arms sweeps every nearby enemy, while Ammo Surge retargets each barrage shot",()=>{
   const sweep=running("longArms");const targets=Array.from({length:5},(_,i)=>enemy(sweep,{x:2.5+i*.1,distance:2+i*.1}));const outside=enemy(sweep,{x:6.5,distance:6});
-  stepDefense(sweep,.01);assert.equal(targets.filter(e=>e.hp===982).length,5);assert.equal(outside.hp,1000);
+  stepDefense(sweep,.01);assert.equal(targets.filter(e=>e.hp===987).length,5);assert.equal(outside.hp,1000);
   const barrage=running("ammoSurge");const ahead=enemy(barrage,{hp:1,distance:3,x:3.5}),behind=enemy(barrage,{distance:2,hp:100});far(barrage);
   stepDefense(barrage,.01);assert.ok(ahead.hp<=0);assert.equal(behind.hp,90);assert.equal(barrage.kills,1);
+});
+
+test("Long Arms has lower sustained damage at every tier and its real sweep cadence matches both stat previews",()=>{
+  const damage=[13,21,29,43,70,111];
+  const intervals=[.95,.8482142857142857,.7661290322580645,.6418918918918919,.5523255813953488,.4846938775510204];
+  const oldDamage=[18,29,40,59,97,153];
+  const oldIntervals=[.7,.625,.564516129032258,.47297297297297297,.40697674418604646,.35714285714285715];
+  const g=running("longArms"),tower=g.towers[0],unit=enemy(g,{hp:1e6});
+  const advance=(seconds)=>{let left=seconds;while(left>1e-9){const dt=Math.min(.25,left);stepDefense(g,dt);left-=dt;}};
+  let preview=null;
+  assert.equal(DEFENSE_TYPES.longArms.cost,155);assert.equal(DEFENSE_TYPES.longArms.range,1.7);
+  for(let level=1;level<=6;level++){
+    if(level>1){assert.equal(upgradeDefense(g,tower.id),true);assert.equal(defenseStatSummary(tower),preview);}
+    const stats=defenseTowerStats(tower),current=defenseStatSummary(tower);
+    assert.equal(stats.damage,damage[level-1]);assert.ok(Math.abs(stats.cooldown-intervals[level-1])<1e-9);
+    assert.ok(current.includes(`${damage[level-1]} damage`));assert.ok(current.includes(`${intervals[level-1].toFixed(2)}s cooldown`));
+    const ratio=(stats.damage/stats.cooldown)/(oldDamage[level-1]/oldIntervals[level-1]);
+    assert.ok(ratio>.52&&ratio<.55,`level ${level}: sustained damage remains about 47% lower than the old curve`);
+    const before=unit.hp;tower.cooldown=0;stepDefense(g,.001);assert.equal(before-unit.hp,damage[level-1]);
+    advance(intervals[level-1]-.005);assert.equal(before-unit.hp,damage[level-1],`level ${level}: no sweep before its cooldown expires`);
+    advance(.006);assert.equal(before-unit.hp,damage[level-1]*2,`level ${level}: the second sweep uses the displayed cooldown`);
+    if(level<6){preview=defenseStatSummary({...tower,level:level+1});assert.ok(preview.includes(`${damage[level]} damage`));assert.ok(preview.includes(`${intervals[level].toFixed(2)}s cooldown`));}
+  }
 });
 
 test("Phase Walk bypasses armor/protection and its burn continues after the shot",()=>{

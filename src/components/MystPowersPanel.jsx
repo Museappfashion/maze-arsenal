@@ -32,7 +32,9 @@ export function MystPowersPanel({ world, onUse, embedded = false, onClose }) {
       .myst-power-use:disabled { opacity: .45; cursor: default; }
       .myst-power-use small { display: block; font-size: 10px; margin-top: 4px; line-height: 1.5; color: #c4b7d5; }
       .myst-powers-message { margin: 10px 0 0; font-size: 11px; line-height: 1.5; color: #d2c1e0; }
-      .touch-mobile .myst-powers-control { top: 72px; }
+      .touch-mobile .maze-frame .myst-powers-control { top: var(--mobile-inventory-top); left: var(--mobile-left); }
+      .touch-mobile .maze-frame .myst-powers-toggle { min-height: 44px; }
+      .touch-mobile .maze-frame .myst-powers-panel { max-height: min(390px, calc(100dvh - var(--mobile-inventory-top) - var(--mobile-bottom) - 52px)); overscroll-behavior: contain; }
       .myst-powers-control.myst-powers-embedded { position: static; max-width: 100%; }
       .myst-powers-embedded .myst-powers-panel { width: 100%; max-height: none; margin-top: 0; overflow: visible; }
     `}</style>

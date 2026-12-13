@@ -234,6 +234,7 @@ export function MinimapPanel({ world, compact = false }) {
       }}
     >
       <div
+        className="minimap-heading"
         style={{
           display: "flex",
           justifyContent: "space-between",
@@ -271,6 +272,7 @@ export function MinimapPanel({ world, compact = false }) {
         />
       </div>
       <div
+        className="minimap-legend"
         style={{
           display: "flex",
           flexWrap: "wrap",
@@ -646,14 +648,40 @@ export function MobileHudOverlay({
   world,
   mapExpanded,
   onMapToggle,
+  settingsOpen,
   onSettings,
   onExitLevel,
   onFullscreen,
-  onActivateBreaker,
+  fullscreen,
 }) {
   const labyrinthLight = world.labyrinthMode
     ? getLabyrinthLight(world)
     : null;
+  const actions = (
+    <div className="mobile-hud-actions">
+      <button
+        type="button"
+        className="mobile-settings-gear"
+        aria-label="Settings"
+        aria-expanded={settingsOpen}
+        onClick={onSettings}
+      >
+        ⚙
+      </button>
+      {onFullscreen && (
+        <button
+          type="button"
+          aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+          onClick={onFullscreen}
+        >
+          {fullscreen ? "EXIT FULL" : "FULL"}
+        </button>
+      )}
+      <button type="button" aria-label="Level menu" onClick={onExitLevel}>
+        MENU
+      </button>
+    </div>
+  );
 
   if (world.labyrinthMode) {
     return (
@@ -677,25 +705,7 @@ export function MobileHudOverlay({
           </div>
         </div>
 
-        <div className="mobile-hud-actions">
-          {world.viewMode !== "3d" && (
-            <button
-              type="button"
-              className="mobile-settings-gear"
-              aria-label="Settings"
-              title="Settings"
-              onClick={onSettings}
-            >
-              ⚙
-            </button>
-          )}
-          <button type="button" onClick={onFullscreen}>
-            FULL
-          </button>
-          <button type="button" onClick={onExitLevel}>
-            MENU
-          </button>
-        </div>
+        {actions}
 
         <div className="mobile-labyrinth-locator">
           <MinimapPanel world={world} compact />
@@ -727,30 +737,13 @@ export function MobileHudOverlay({
         </div>
       </div>
 
-      <div className="mobile-hud-actions">
-        {world.viewMode !== "3d" && (
-          <button
-            type="button"
-            className="mobile-settings-gear"
-            aria-label="Settings"
-            title="Settings"
-            onClick={onSettings}
-          >
-            ⚙
-          </button>
-        )}
-        <button type="button" onClick={onFullscreen}>
-          FULL
-        </button>
-        <button type="button" onClick={onExitLevel}>
-          MENU
-        </button>
-      </div>
+      {actions}
 
       <div
         className={`mobile-minimap-wrap${mapExpanded ? " expanded" : ""}`}
         role="button"
         tabIndex={0}
+        aria-expanded={mapExpanded}
         aria-label={mapExpanded ? "Shrink minimap" : "Expand minimap"}
         onClick={onMapToggle}
         onKeyDown={(event) => {
@@ -760,7 +753,7 @@ export function MobileHudOverlay({
           }
         }}
       >
-        <MinimapPanel world={world} />
+        <MinimapPanel world={world} compact={!mapExpanded} />
         <div className="mobile-minimap-hint">
           {world.minimapOn
             ? mapExpanded

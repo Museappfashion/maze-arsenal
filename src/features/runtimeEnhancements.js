@@ -58,6 +58,36 @@ function ensureStyles() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
+    .touch-mobile #${ROOT_ID} [data-mist-exit-direction] {
+      top: var(--mobile-top) !important;
+      right: var(--mobile-pointer-right, var(--mobile-right));
+      left: auto !important;
+      width: 44px !important;
+      height: 44px !important;
+      transform: none !important;
+    }
+
+    .touch-mobile #${ROOT_ID} [data-mist-exit-direction] svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .mist-mobile-active-powers {
+      position: absolute;
+      bottom: calc(var(--mobile-bottom) + 120px);
+      left: var(--mobile-left);
+      max-width: 44%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(2, 6, 23, 0.84);
+    }
+
+    @media (orientation: portrait) {
+      .mist-mobile-active-powers {
+        bottom: calc(var(--mobile-bottom) + 162px);
+      }
+    }
+
     @keyframes mist-play-again-pulse {
       0%, 100% {
         transform: translateY(0) scale(1);
@@ -665,6 +695,7 @@ function queueTimerTick(world, second, state) {
 
 function timerHtml(world, second) {
   if (
+    world.mobileView ||
     !world.labyrinthMode ||
     world.gameOver ||
     world.victory
@@ -798,6 +829,8 @@ function powerHudHtml(world) {
   const active = getActivePowerUps(world);
 
   if (world.labyrinthMode) {
+    if (world.mobileView) return "";
+
     const lightCount =
       Object.values(
         world.labyrinth?.ownedLights ?? {},
@@ -893,6 +926,10 @@ function powerHudHtml(world) {
         .join("")
     : '<div style="color:#64748b;font-size:8px">No active power-up</div>';
 
+  if (world.mobileView) {
+    return active.length ? `<div class="mist-mobile-active-powers">${activeHtml}</div>` : "";
+  }
+
   return `
     <section style="
       position:absolute;
@@ -948,7 +985,7 @@ function findButton(labels) {
 
 function openThreeDSettings() {
   const gear =
-    document.querySelector(".three-d-gear-only");
+    document.querySelector(".three-d-gear-only, .mobile-settings-gear");
 
   if (
     gear &&
@@ -980,7 +1017,7 @@ function clickMenuControl() {
     findButton([
       "LEVEL MENU",
       "CHOOSE ANOTHER LEVEL",
-    ]);
+    ]) ?? document.querySelector('.mobile-hud-actions [aria-label="Level menu"]');
 
   if (button) {
     button.click();
@@ -1249,10 +1286,14 @@ function updateOverlay(root, state) {
   }
 
   root.style.display = "block";
-  root.style.left = `${rect.left}px`;
-  root.style.top = `${rect.top}px`;
-  root.style.width = `${rect.width}px`;
-  root.style.height = `${rect.height}px`;
+  const container = world.mobileView ? canvas.parentElement : document.body;
+  if (root.parentElement !== container) container.append(root);
+  root.style.position = world.mobileView ? "absolute" : "fixed";
+  root.style.zIndex = world.mobileView ? "6" : "9990";
+  root.style.left = world.mobileView ? "0" : `${rect.left}px`;
+  root.style.top = world.mobileView ? "0" : `${rect.top}px`;
+  root.style.width = world.mobileView ? "100%" : `${rect.width}px`;
+  root.style.height = world.mobileView ? "100%" : `${rect.height}px`;
 
   const second =
     world.labyrinthMode

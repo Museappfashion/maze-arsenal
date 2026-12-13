@@ -98,8 +98,8 @@ const [leaderboardStatus, setLeaderboardStatus] = useState(
 );
 const [touchControlsEnabled, setTouchControlsEnabled] = useState(false);
 const [mobileMapExpanded, setMobileMapExpanded] = useState(false);
-const [rotatePromptDismissed, setRotatePromptDismissed] = useState(false);
 const [settingsOpen, setSettingsOpen] = useState(false);
+const [fullscreen, setFullscreen] = useState(false);
 const [controllerPaused, setControllerPaused] = useState(false);
 const [controllerInventory, setControllerInventory] = useState(false);
 const controllerInventoryRef = useRef(null);
@@ -246,9 +246,11 @@ const handleTouchAimEnd = useCallback(() => {
 }, []);
 
 const handleTouchNextWeapon = useCallback(() => {
-  if (selectNextOwnedWeapon(worldRef.current)) {
-    forceRefresh();
+  const world = worldRef.current;
+  if (!selectNextOwnedWeapon(world)) {
+    setMessage(world, "Collect another weapon to switch", 1.4);
   }
+  forceRefresh();
 }, [forceRefresh]);
 
 const handleTouchPowerUp = useCallback(
@@ -295,17 +297,21 @@ const handleMobileMapToggle = useCallback(() => {
   setMobileMapExpanded((current) => !current);
 }, [forceRefresh]);
 
-const handleMobileFullscreen = useCallback(async () => {
-  if (typeof document === "undefined") {
-    return;
-  }
+useEffect(() => {
+  const syncFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
+  syncFullscreen();
+  document.addEventListener("fullscreenchange", syncFullscreen);
+  return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+}, []);
 
+const toggleFullscreen = useCallback(async () => {
   try {
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen?.();
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+      return;
     }
-
-    await window.screen?.orientation?.lock?.("landscape");
+    await document.documentElement.requestFullscreen();
+    await window.screen.orientation?.lock?.("landscape");
   } catch {
     // Browser support varies; the CSS layout still uses the full viewport.
   }
@@ -575,6 +581,8 @@ const returnToLevelSelect = useCallback(() => {
   worldRef.current.controllerPaused = false;
   setControllerPaused(false);
   setControllerInventory(false);
+  setSettingsOpen(false);
+  setMobileMapExpanded(false);
   setSelectedLevel(null);
 }, [clearTouchInput, flushPlaytime]);
 
@@ -658,6 +666,7 @@ const resetWorld = useCallback(() => {
     playerName,
     runOptions,
   );
+  nextWorld.mobileView = currentWorld.mobileView;
   worldRef.current = nextWorld;
   recordWorldExploration(nextWorld);
   startLevelAudio(nextWorld);
@@ -887,6 +896,8 @@ const handlePointerDown = (event) => {
   if (world.controllerPaused) return;
 
   if (world.viewMode === "3d") {
+    if (event.pointerType === "touch") return;
+
     if (document.pointerLockElement !== canvas) {
       canvas.requestPointerLock?.();
       setMessage(
@@ -949,13 +960,14 @@ document.addEventListener(
   handlePointerMove,
 );
 canvas.addEventListener(
-  "mousedown",
+  "pointerdown",
   handlePointerDown,
 );
 window.addEventListener(
-  "mouseup",
+  "pointerup",
   handlePointerUp,
 );
+window.addEventListener("pointercancel", handlePointerUp);
 canvas.addEventListener(
   "mouseleave",
   handlePointerLeave,
@@ -971,13 +983,14 @@ return () => {
     handlePointerMove,
   );
   canvas.removeEventListener(
-    "mousedown",
+    "pointerdown",
     handlePointerDown,
   );
   window.removeEventListener(
-    "mouseup",
+    "pointerup",
     handlePointerUp,
   );
+  window.removeEventListener("pointercancel", handlePointerUp);
   window.removeEventListener(
     "resize",
     refreshRect,
@@ -1002,6 +1015,7 @@ if (!selectedLevel) {
 const ctx = canvasRef.current?.getContext("2d");
 if (!ctx) { return undefined; }
 
+let wasRunEnded = false;
 const loop = (timestamp) => {
   if (!lastTimeRef.current) {
     lastTimeRef.current = timestamp;
@@ -1081,13 +1095,15 @@ const loop = (timestamp) => {
     }
   }
 
-  if (
-    (world.victory || world.gameOver) &&
-    !analyticsRunEndedRef.current
-  ) {
+  const runEnded = world.victory || world.gameOver;
+  if (runEnded && !analyticsRunEndedRef.current) {
     analyticsRunEndedRef.current = true;
     flushPlaytime(world);
     void recordGameFinished(world);
+  }
+
+  if (runEnded !== wasRunEnded) {
+    wasRunEnded = runEnded;
     forceRefresh();
   }
 
@@ -1251,7 +1267,7 @@ return (
         />
         <MizCounter />
         <MystPowersPanel key={selectedLevel} world={world} onUse={forceRefresh} />
-{touchControlsEnabled && (
+        {touchControlsEnabled && (
           <TouchControls
             gameMode={gameMode}
             storedPowerUps={storedPowerUps}
@@ -1274,30 +1290,33 @@ return (
             world={world}
             mapExpanded={mobileMapExpanded}
             onMapToggle={handleMobileMapToggle}
+            settingsOpen={settingsOpen}
             onSettings={() => setSettingsOpen((open) => !open)}
             onExitLevel={returnToLevelSelect}
-            onFullscreen={handleMobileFullscreen}
-            onActivateBreaker={handleLabyrinthBreaker}
+            fullscreen={fullscreen}
+            onFullscreen={document.fullscreenEnabled ? toggleFullscreen : undefined}
           />
         )}
-        {touchControlsEnabled && !rotatePromptDismissed && (
-          <div
-            className="mobile-rotate-prompt"
-            role="dialog"
-            aria-label="Rotate phone recommendation"
-          >
-            <button
-              type="button"
-              className="mobile-rotate-close"
-              aria-label="Close rotate phone message"
-              onClick={() => setRotatePromptDismissed(true)}
-            >
-              ×
-            </button>
-            <div className="mobile-rotate-icon">↻</div>
-            <strong>Rotate your phone</strong>
-            <span>Landscape gives you a much larger maze view.</span>
-          </div>
+
+        {touchControlsEnabled && settingsOpen && (
+          <aside className="mobile-tools-sidebar" aria-label="Maze settings">
+            <SidebarSettings
+              open
+              onToggle={() => setSettingsOpen(false)}
+              viewMode={gameMode}
+              onToggleViewMode={switchGameMode}
+              audioEnabled={audioEnabled}
+              musicVolume={musicVolume}
+              sfxVolume={sfxVolume}
+              onToggleAudio={toggleAudio}
+              onTestSound={handleTestSound}
+              onMusicVolumeChange={handleMusicVolumeChange}
+              onSfxVolumeChange={handleSfxVolumeChange}
+              audioStatus={audioStatus}
+              onStart={resetWorld}
+              compact
+            />
+          </aside>
         )}
 
         {gameMode === "3d" &&
@@ -1308,7 +1327,7 @@ return (
             </div>
           )}
 
-        {gameMode === "3d" && (
+        {gameMode === "3d" && !touchControlsEnabled && (
           <div className="three-d-minimal-settings">
             <button
               type="button"
@@ -1340,19 +1359,15 @@ return (
                   <button type="button" onClick={resetWorld}>
                     START NEW MAZE
                   </button>
-                  <button type="button" onClick={handleMobileFullscreen}>
-                    FULLSCREEN
-                  </button>
+                  {document.fullscreenEnabled && (
+                    <button type="button" onClick={toggleFullscreen}>
+                      {fullscreen ? "EXIT FULLSCREEN" : "FULLSCREEN"}
+                    </button>
+                  )}
                   <button type="button" onClick={returnToLevelSelect}>
                     LEVEL MENU
                   </button>
                 </div>
-
-                {touchControlsEnabled && (
-                  <div className="three-d-look-note">
-                    Drag the right LOOK joystick to turn your view.
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -1361,32 +1376,21 @@ return (
         {(world.gameOver || world.victory) && (
           <section
             id="mist-maze-runtime-enhancements"
+            className="maze-run-end"
             aria-label="Run complete"
             style={{
               position: "absolute",
               inset: 0,
               zIndex: 100,
-              display: "grid",
-              placeItems: "center",
-              padding: 20,
               background: "rgba(2, 6, 23, 0.88)",
               backdropFilter: "blur(3px)",
             }}
           >
-            <div
-              style={{
-                width: "min(520px, 94%)",
-                display: "grid",
-                justifyItems: "center",
-                gap: 14,
-                textAlign: "center",
-              }}
-            >
+            <div className="maze-run-end-content">
               <strong
+                className="maze-run-end-title"
                 style={{
                   color: world.victory ? "#4ade80" : "#fb7185",
-                  fontSize: "clamp(38px, 8vw, 72px)",
-                  lineHeight: 1,
                   textShadow: world.victory
                     ? "0 0 26px rgba(34,197,94,.55)"
                     : "0 0 26px rgba(239,68,68,.55)",
@@ -1418,14 +1422,7 @@ return (
                 <span>Distance to exit <strong style={{ color: "#e2e8f0" }}>{getRemainingExitDistancePercent(world)}%</strong></span>
               </div>
 
-              <div
-                style={{
-                  display: "grid",
-                  justifyItems: "center",
-                  gap: 10,
-                  marginTop: 6,
-                }}
-              >
+              <div className="maze-run-end-actions">
                 <button
                   type="button"
                   data-mist-action="restart"
@@ -1433,7 +1430,7 @@ return (
                   onClick={resetWorld}
                   style={{
                     minWidth: 270,
-                    padding: "17px 30px",
+                    padding: "var(--run-end-button-padding, 17px) 30px",
                     border: "2px solid rgba(255,255,255,.92)",
                     borderRadius: 16,
                     background: "linear-gradient(135deg,#facc15,#67e8f9 52%,#22d3ee)",
@@ -1474,29 +1471,7 @@ return (
       </div>
     </main>
 
-    {touchControlsEnabled && gameMode === "2d" && settingsOpen && (
-      <aside className="mobile-2d-tools-sidebar">
-        <SidebarSettings
-          open
-          onToggle={() => setSettingsOpen(false)}
-          viewMode={gameMode}
-          onToggleViewMode={switchGameMode}
-          audioEnabled={audioEnabled}
-          musicVolume={musicVolume}
-          sfxVolume={sfxVolume}
-          onToggleAudio={toggleAudio}
-          onTestSound={handleTestSound}
-          onMusicVolumeChange={handleMusicVolumeChange}
-          onSfxVolumeChange={handleSfxVolumeChange}
-          audioStatus={audioStatus}
-          onStart={resetWorld}
-          compact
-        />
-      </aside>
-    )}
-
-
-    {gameMode === "2d" && (
+    {gameMode === "2d" && !touchControlsEnabled && (
     <aside className="maze-sidebar">
       <MinimapPanel world={world} />
       <SidebarSettings

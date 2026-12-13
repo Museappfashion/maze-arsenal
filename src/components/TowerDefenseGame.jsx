@@ -12,6 +12,7 @@ export function TowerDefenseGame({ onBack, playerName }) {
   const gameRef = useRef(null);
   if (!gameRef.current) gameRef.current = createDefenseGame();
   const canvasRef = useRef(null), hoverRef = useRef(null), placingRef = useRef("rapidFire");
+  const boardPointerType = useRef(null);
   const [revision, setRevision] = useState(0), [placing, setPlacing] = useState("rapidFire");
   const [pendingLevel,setPendingLevel]=useState(null);
   const refresh = () => setRevision((value) => value + 1);
@@ -75,6 +76,12 @@ export function TowerDefenseGame({ onBack, playerName }) {
     const bounds = event.currentTarget.getBoundingClientRect();
     return { x: Math.max(0, Math.min(DEFENSE_COLUMNS - 1, Math.floor((event.clientX - bounds.left) / bounds.width * DEFENSE_COLUMNS))), y: Math.max(0, Math.min(DEFENSE_ROWS - 1, Math.floor((event.clientY - bounds.top) / bounds.height * DEFENSE_ROWS))) };
   }
+  function selectBoardTile(event) {
+    if (event.button !== 0) return;
+    event.currentTarget.focus({ preventScroll: true });
+    const tile = pointerTile(event);
+    chooseTile(tile.x, tile.y);
+  }
   function togglePause() { if (game.status === "running") { game.paused = !game.paused; flushTrackedPlay(playerName); refresh(); } }
   function restart() { flushTrackedPlay(playerName); gameRef.current = createDefenseGame(gameRef.current.levelKey); hoverRef.current = null; refresh(); }
   function changeLevel(key) {
@@ -109,7 +116,14 @@ export function TowerDefenseGame({ onBack, playerName }) {
       <div className="td-canvas-wrap">
         <canvas ref={canvasRef} className="td-canvas" tabIndex={0} role="application" aria-label="Tower defense board. Select a powerup, then click an empty tile. Keyboard: arrows choose tile, Enter places or selects, keys 1 to 9, 0, minus and the displayed letter choose a powerup, Space starts or pauses, S changes speed." aria-describedby="td-board-help" onKeyDown={boardKeys}
           onPointerMove={(event) => { hoverRef.current = pointerTile(event); }} onPointerLeave={() => { hoverRef.current = null; }}
-          onPointerDown={(event) => { if (event.button !== 0) return; event.currentTarget.focus({ preventScroll: true }); const tile = pointerTile(event); chooseTile(tile.x, tile.y); }} />
+          onPointerDown={(event) => {
+            boardPointerType.current = event.pointerType;
+            if (event.pointerType !== "touch") selectBoardTile(event);
+          }}
+          onClick={(event) => {
+            // A swipe can start on the board while scrolling to the shop.
+            if (boardPointerType.current === "touch") selectBoardTile(event);
+          }} />
         <div className="td-arena-label"><strong>POWERUP DEFENSE</strong><span>{getDefenseLevel(game).title} · Wave {game.wave || 1} / {DEFENSE_WAVES}</span></div>
         {!game.paused && <div className="td-arena-message" role="status">{game.message}</div>}
         {game.paused && !ended && <div className="td-pause-shade" aria-hidden="true" />}

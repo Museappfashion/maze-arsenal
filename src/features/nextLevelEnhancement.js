@@ -128,7 +128,7 @@ function styleNextButton(button) {
     button.style,
     {
       minWidth: "270px",
-      padding: "17px 30px",
+      padding: "var(--run-end-button-padding, 17px) 30px",
       border:
         "2px solid rgba(125, 211, 252, 0.95)",
       borderRadius: "16px",
@@ -221,22 +221,6 @@ async function openNextLevel(
   }
 
   card.click();
-
-  const form =
-    await waitFor(
-      () =>
-        document.querySelector(
-          ".name-prompt-card",
-        ),
-      2500,
-    );
-
-  if (
-    form instanceof
-    HTMLFormElement
-  ) {
-    form.requestSubmit();
-  }
 }
 
 function ensureVictoryProgress(world) {

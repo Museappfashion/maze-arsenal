@@ -79,7 +79,8 @@ export const LEVEL_SELECT_STYLES = `
 
         .first-page-settings-button,
         .first-page-letter-button,
-        .first-page-support-button {
+        .first-page-support-button,
+        .first-page-myst-store-button {
           min-height: 46px;
           padding: 10px 14px;
           border-radius: 14px;
@@ -138,9 +139,16 @@ export const LEVEL_SELECT_STYLES = `
           color: #fdf2f8;
         }
 
+        .first-page-myst-store-button {
+          border: 1px solid rgba(168, 85, 247, 0.55);
+          background: linear-gradient(135deg, rgba(71, 85, 105, 0.72), rgba(88, 28, 135, 0.62));
+          color: #f5f3ff;
+        }
+
         .first-page-settings-button:hover,
         .first-page-letter-button:hover,
-        .first-page-support-button:hover {
+        .first-page-support-button:hover,
+        .first-page-myst-store-button:hover {
           transform: translateY(-2px);
           filter: brightness(1.08);
         }
@@ -705,6 +713,9 @@ export const LEVEL_SELECT_STYLES = `
 
         .name-prompt-card {
           width: min(100%, 480px);
+          max-height: calc(100dvh - 40px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
           padding: clamp(22px, 4vw, 30px);
           border-radius: 24px;
           background:
@@ -953,6 +964,7 @@ export const LEVEL_SELECT_STYLES = `
 
           .selector-header {
             display: grid;
+            grid-template-columns: minmax(0, 1fr);
           }
 
           .labyrinth-difficulty-grid {
@@ -961,17 +973,19 @@ export const LEVEL_SELECT_STYLES = `
 
           .first-page-header-actions {
             display: grid;
-            grid-template-columns: 46px 46px minmax(0, 1fr);
+            grid-template-columns: 46px repeat(2, minmax(0, 1fr));
             justify-content: stretch;
           }
 
-          .first-page-settings-button,
-          .first-page-letter-button {
-            width: 46px;
+          .first-page-letter-button,
+          .first-page-support-button {
+            grid-column: span 2;
           }
 
-          .first-page-support-button {
-            width: 100%;
+          .first-page-support-button,
+          .first-page-myst-store-button {
+            padding-inline: 8px;
+            font-size: 13px;
           }
 
           .first-page-expanded-panel {

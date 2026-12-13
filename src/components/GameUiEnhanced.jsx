@@ -83,6 +83,8 @@ function ModeSwitchWarning({
         aria-labelledby="mode-switch-warning-title"
         style={{
           width: "min(520px, calc(100vw - 32px))",
+          maxHeight: "calc(100dvh - 40px)",
+          overflowY: "auto",
           padding: 24,
           borderRadius: 22,
           border: "1px solid rgba(251,191,36,0.38)",

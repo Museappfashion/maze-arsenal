@@ -197,7 +197,7 @@ export function activateControllerSelection(root) {
 
 export function scrollControllerSidebar(root, amount = 320) {
   if (!Number.isFinite(amount) || amount === 0) return false;
-  const selectors = '.maze-sidebar, .three-d-settings-popover';
+  const selectors = '.maze-sidebar, .three-d-settings-popover, .mobile-tools-sidebar';
   const candidates = [...(root?.querySelectorAll?.(selectors) ?? [])];
   if (root?.matches?.(selectors)) candidates.unshift(root);
   const sidebar = candidates.find(element => isControllerElementVisible(element) && scrollable(element));

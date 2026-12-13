@@ -38,14 +38,25 @@ const STYLES = `
     top: max(200px, calc(17% + 10px));
   }
   .touch-mobile .maze-frame .miz-counter {
-    top: max(94px, calc(env(safe-area-inset-top) + 90px));
-    left: max(10px, env(safe-area-inset-left));
+    top: calc(var(--mobile-inventory-top) + 50px);
+    left: var(--mobile-left);
     padding: 5px 7px;
     gap: 5px;
+  }
+  @media (orientation: landscape) {
+    .touch-mobile .maze-frame:has(.labyrinth-mobile-hud) .miz-counter {
+      top: var(--mobile-inventory-top);
+    }
   }
   .touch-mobile .miz-counter svg { width: 23px; height: 23px; }
   .touch-mobile .miz-counter-balance { font-size: 13px; }
   .touch-mobile .miz-counter-progress { font-size: 9px; }
+  @media (orientation: portrait) {
+    .touch-mobile .maze-frame .miz-counter {
+      top: auto;
+      bottom: calc(var(--mobile-bottom) + 116px);
+    }
+  }
 `;
 
 export function MizCounter() {

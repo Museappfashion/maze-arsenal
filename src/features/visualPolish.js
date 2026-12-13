@@ -30,7 +30,7 @@ const THEME_GLOW = {
 };
 
 const CSS = `
-  #${CANVAS_ID} {
+  :where(#${CANVAS_ID}) {
     position: absolute;
     inset: 0;
     z-index: 4;
@@ -51,7 +51,7 @@ const CSS = `
   .sidebar-tools-card,
   .three-d-sidebar-card,
   .three-d-settings-popover,
-  .mobile-2d-tools-sidebar,
+  .mobile-tools-sidebar,
   .mobile-hud-chip {
     backdrop-filter: blur(14px) saturate(1.08);
     -webkit-backdrop-filter: blur(14px) saturate(1.08);

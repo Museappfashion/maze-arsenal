@@ -686,19 +686,15 @@ export const GAME_STYLES = `
       font-size: 8px;
     }
 
-    .mobile-2d-tools-sidebar {
-      display: none;
-    }
-
-    .touch-mobile.mode-2d .mobile-2d-tools-sidebar {
-      position: fixed;
-      top: max(8px, env(safe-area-inset-top));
-      right: max(8px, env(safe-area-inset-right));
-      z-index: 19;
-      display: block;
-      width: min(300px, 74vw);
-      max-height: calc(100dvh - 16px);
+    .mobile-tools-sidebar {
+      position: absolute;
+      top: var(--mobile-top);
+      right: var(--mobile-right);
+      z-index: 50;
+      width: min(300px, calc(100% - var(--mobile-left) - var(--mobile-right)));
+      max-height: calc(100% - var(--mobile-top) - var(--mobile-bottom));
       overflow-y: auto;
+      overscroll-behavior: contain;
       padding: 8px;
       border: 1px solid rgba(103, 232, 249, 0.24);
       border-radius: 14px;
@@ -708,8 +704,7 @@ export const GAME_STYLES = `
     }
 
     .mobile-hud-actions .mobile-settings-gear {
-      min-width: 36px;
-      width: 36px;
+      width: 44px;
       padding: 0;
       border-color: rgba(103, 232, 249, 0.48);
       background: rgba(8, 47, 73, 0.88);
@@ -868,11 +863,6 @@ export const GAME_STYLES = `
       min-width: 112px;
     }
 
-    .labyrinth-mobile-hud .mobile-hud-status {
-      max-width: min(70vw, 430px);
-    }
-
-
     .three-d-labyrinth-locator {
       position: absolute;
       top: 12px;
@@ -956,14 +946,6 @@ export const GAME_STYLES = `
       grid-column: 1 / -1;
     }
 
-    .three-d-look-note {
-      margin-top: 9px;
-      color: #94a3b8;
-      font-size: 10px;
-      line-height: 1.45;
-      text-align: center;
-    }
-
     .labyrinth-locator {
       display: grid;
       gap: 9px;
@@ -1042,9 +1024,9 @@ export const GAME_STYLES = `
 
     .mobile-labyrinth-locator {
       position: absolute;
-      top: calc(max(8px, env(safe-area-inset-top)) + 54px);
-      right: max(8px, env(safe-area-inset-right));
-      width: 154px;
+      top: var(--mobile-map-top);
+      right: var(--mobile-right);
+      width: var(--mobile-map-width);
       pointer-events: none;
     }
 
@@ -1060,7 +1042,12 @@ export const GAME_STYLES = `
     }
 
     .mobile-labyrinth-locator .labyrinth-locator-canvas {
-      min-height: 108px;
+      min-height: 0;
+    }
+
+    .mobile-labyrinth-locator canvas {
+      max-height: 24dvh;
+      object-fit: contain;
     }
 
     .mobile-3d-sidebar {
@@ -1238,12 +1225,67 @@ export const GAME_STYLES = `
     }
 
 
-    .mobile-hud-overlay,
-    .mobile-rotate-prompt {
+    .maze-run-end {
+      display: grid;
+      place-items: safe center;
+      padding: 20px;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    .maze-run-end-content {
+      display: grid;
+      justify-items: center;
+      width: min(520px, 94%);
+      gap: 14px;
+      text-align: center;
+    }
+
+    .maze-run-end-title {
+      font-size: clamp(38px, 8vw, 72px);
+      line-height: 1;
+    }
+
+    .maze-run-end-actions {
+      display: grid;
+      justify-items: center;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .touch-mobile .maze-run-end-actions button {
+      min-height: 44px;
+    }
+
+    @media (max-height: 420px) {
+      .touch-mobile .maze-run-end {
+        --run-end-button-padding: 10px;
+        padding: 10px;
+      }
+
+      .touch-mobile .maze-run-end-content,
+      .touch-mobile .maze-run-end-actions {
+        gap: 6px;
+      }
+
+      .touch-mobile .maze-run-end-title {
+        font-size: clamp(28px, 10dvh, 40px);
+      }
+    }
+
+    .mobile-hud-overlay {
       display: none;
     }
 
     .touch-mobile {
+      --mobile-top: max(8px, env(safe-area-inset-top));
+      --mobile-left: max(10px, env(safe-area-inset-left));
+      --mobile-right: max(10px, env(safe-area-inset-right));
+      --mobile-bottom: max(8px, env(safe-area-inset-bottom));
+      --mobile-actions-top: calc(var(--mobile-top) + 48px);
+      --mobile-map-top: var(--mobile-actions-top);
+      --mobile-map-width: clamp(104px, 24vw, 148px);
+      --mobile-inventory-top: calc(var(--mobile-actions-top) + 50px);
       width: 100vw !important;
       height: 100dvh !important;
       overflow: hidden !important;
@@ -1264,6 +1306,7 @@ export const GAME_STYLES = `
       min-height: 0;
       overflow: hidden;
       background: #000;
+      touch-action: auto;
     }
 
     .touch-mobile .maze-frame {
@@ -1277,11 +1320,15 @@ export const GAME_STYLES = `
       background: #000;
     }
 
+    .touch-mobile .maze-frame > canvas {
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: min(100%, calc(100dvh * ${CANVAS_WIDTH / CANVAS_HEIGHT}));
+      height: auto;
+      transform: translate(-50%, -50%);
+    }
+
     .touch-mobile .maze-frame > canvas:not(#mist-visual-polish-canvas) {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      object-position: center;
       filter: contrast(1.16) saturate(1.08) brightness(1.04);
       background: #000;
     }
@@ -1295,10 +1342,6 @@ export const GAME_STYLES = `
     .touch-mobile.mode-3d .maze-frame {
       width: 100vw;
       height: 100dvh;
-    }
-
-    .touch-mobile.mode-3d .mobile-hud-overlay {
-      display: block;
     }
 
     .touch-mobile.mode-3d .touch-aim-control {
@@ -1326,18 +1369,18 @@ export const GAME_STYLES = `
 
     .mobile-hud-status {
       position: absolute;
-      top: max(8px, env(safe-area-inset-top));
-      left: max(10px, env(safe-area-inset-left));
+      top: var(--mobile-top);
+      left: var(--mobile-left);
       display: flex;
       gap: 6px;
-      max-width: 60vw;
+      max-width: calc(100% - var(--mobile-left) - var(--mobile-right) - 44px);
       pointer-events: none;
     }
 
     .mobile-hud-chip {
       display: grid;
       gap: 1px;
-      min-width: 58px;
+      min-width: 0;
       max-width: 128px;
       padding: 5px 7px;
       border: 1px solid rgba(226, 232, 240, 0.3);
@@ -1366,21 +1409,25 @@ export const GAME_STYLES = `
     }
 
     .mobile-hud-weapon {
-      min-width: 90px;
+      flex: 0 1 auto;
+    }
+
+    .mobile-hud-chip:not(.mobile-hud-weapon) {
+      flex-shrink: 0;
     }
 
     .mobile-hud-actions {
       position: absolute;
-      top: max(50px, calc(env(safe-area-inset-top) + 46px));
-      left: max(10px, env(safe-area-inset-left));
+      top: var(--mobile-actions-top);
+      left: var(--mobile-left);
       display: flex;
       gap: 6px;
       pointer-events: auto;
     }
 
     .mobile-hud-actions button {
-      min-width: 46px;
-      min-height: 34px;
+      min-width: 44px;
+      min-height: 44px;
       padding: 6px 8px;
       border: 1px solid rgba(226, 232, 240, 0.32);
       border-radius: 10px;
@@ -1401,10 +1448,10 @@ export const GAME_STYLES = `
 
     .mobile-minimap-wrap {
       position: absolute;
-      top: max(8px, env(safe-area-inset-top));
-      right: max(10px, env(safe-area-inset-right));
-      width: clamp(128px, 28vw, 176px);
-      max-height: 58vh;
+      top: var(--mobile-map-top);
+      right: var(--mobile-right);
+      width: var(--mobile-map-width);
+      max-height: 45dvh;
       overflow: auto;
       border-radius: 16px;
       pointer-events: auto;
@@ -1420,7 +1467,7 @@ export const GAME_STYLES = `
     }
 
     .mobile-minimap-wrap.expanded {
-      width: min(44vw, 300px);
+      width: clamp(144px, 44vw, 260px);
     }
 
     .mobile-minimap-wrap > section,
@@ -1432,12 +1479,29 @@ export const GAME_STYLES = `
       backdrop-filter: blur(4px);
     }
 
+    .mobile-minimap-wrap:not(.expanded) .minimap-heading {
+      display: none !important;
+    }
+
+    .mobile-minimap-wrap:not(.expanded) .minimap-legend {
+      display: none !important;
+    }
+
+    .mobile-minimap-wrap .minimap-heading {
+      flex-wrap: wrap;
+      gap: 4px !important;
+    }
+
+    .mobile-minimap-wrap .minimap-legend {
+      overflow-wrap: anywhere;
+    }
+
     .mobile-minimap-wrap canvas {
-      max-height: 32vh !important;
+      max-height: 24dvh !important;
     }
 
     .mobile-minimap-wrap.expanded canvas {
-      max-height: 48vh !important;
+      max-height: 31dvh !important;
     }
 
     .mobile-minimap-hint {
@@ -1468,85 +1532,30 @@ export const GAME_STYLES = `
         inset 0 0 8px rgba(255, 255, 255, 0.2);
     }
 
-    .touch-mobile .mobile-rotate-prompt {
-      display: none;
-    }
-
-    @media (orientation: portrait) and (pointer: coarse) {
-      .touch-mobile .mobile-rotate-prompt {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        z-index: 20;
-        display: grid;
-        width: min(82vw, 330px);
-        gap: 6px;
-        padding: 18px 20px;
-        transform: translate(-50%, -50%);
-        border: 1px solid rgba(103, 232, 249, 0.52);
-        border-radius: 18px;
-        background: rgba(2, 6, 23, 0.92);
-        color: #f8fafc;
-        text-align: center;
-        pointer-events: auto;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-        backdrop-filter: blur(8px);
-      }
-
-      .mobile-rotate-close {
-        position: absolute;
-        top: 8px;
-        right: 8px;
-        width: 34px;
-        height: 34px;
-        padding: 0;
-        border: 1px solid rgba(226, 232, 240, 0.28);
-        border-radius: 999px;
-        background: rgba(15, 23, 42, 0.9);
-        color: #f8fafc;
-        font: inherit;
-        font-size: 24px;
-        font-weight: 700;
-        line-height: 30px;
-        cursor: pointer;
-        touch-action: manipulation;
-      }
-
-      .mobile-rotate-close:active {
-        transform: scale(0.92);
-      }
-
-      .mobile-rotate-icon {
-        color: #67e8f9;
-        font-size: 36px;
-        line-height: 1;
-      }
-
-      .mobile-rotate-prompt strong {
-        font-size: 18px;
-      }
-
-      .mobile-rotate-prompt span {
-        color: #cbd5e1;
-        font-size: 12px;
+    @media (orientation: landscape) and (min-width: 540px) {
+      .touch-mobile {
+        --mobile-map-top: var(--mobile-top);
+        --mobile-pointer-right: calc(var(--mobile-right) + var(--mobile-map-width) + 6px);
       }
     }
 
-    @media (orientation: landscape) and (pointer: coarse) {
+    @media (orientation: landscape) {
       .touch-mobile .touch-joystick {
-        width: min(25vh, 112px);
-        height: min(25vh, 112px);
+        width: min(25dvh, 112px);
+        height: min(25dvh, 112px);
       }
 
       .touch-mobile .touch-joystick-knob {
-        width: min(10vh, 46px);
-        height: min(10vh, 46px);
+        width: min(10dvh, 46px);
+        height: min(10dvh, 46px);
+        margin: 0;
+        translate: -50% -50%;
       }
 
       .touch-mobile .touch-action-controls {
         right: max(14px, env(safe-area-inset-right));
         bottom: calc(
-          max(8px, env(safe-area-inset-bottom)) + min(27vh, 124px)
+          var(--mobile-bottom) + min(27dvh, 124px)
         );
       }
 

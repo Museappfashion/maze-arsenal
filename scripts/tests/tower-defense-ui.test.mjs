@@ -37,7 +37,18 @@ test("defense UI shows targeting and upgrade previews, pauses with an empty shad
     assert.equal(button(tree,"3×").props["aria-pressed"],true);
     const game=hooks.slot(0).current;assert.equal(game.speed,3);
     const canvas=nodes(tree).find((n)=>n.type==="canvas");
-    canvas.props.onPointerDown({button:0,clientX:175,clientY:225,currentTarget:{focus(){},getBoundingClientRect(){return{x:0,y:0,left:0,top:0,width:900,height:600};}}});
+    const boardEvent = {
+      button: 0,
+      clientX: 175,
+      clientY: 225,
+      currentTarget: {
+        focus() {},
+        getBoundingClientRect() { return { left: 0, top: 0, width: 900, height: 600 }; },
+      },
+    };
+    canvas.props.onPointerDown({ ...boardEvent, pointerType: "touch" });
+    assert.equal(game.towers.length, 0, "a touch that starts a scroll leaves the board unchanged");
+    canvas.props.onClick(boardEvent);
     tree=render();assert.equal(game.towers.length,1);
     const tower=game.towers[0];
     const targeting=byClass(tree,"td-targeting");

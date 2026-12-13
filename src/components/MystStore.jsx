@@ -39,31 +39,6 @@ const STYLES = `
     text-align: left;
   }
 
-  .first-page-myst-store-button {
-    min-height: 46px;
-    padding: 10px 14px;
-    border: 1px solid rgba(168,85,247,.55);
-    border-radius: 14px;
-    background:
-      linear-gradient(
-        135deg,
-        rgba(71,85,105,.72),
-        rgba(88,28,135,.62)
-      );
-    color: #f5f3ff;
-    font: inherit;
-    font-weight: 900;
-    cursor: pointer;
-    transition:
-      transform 160ms ease,
-      filter 160ms ease;
-  }
-
-  .first-page-myst-store-button:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.08);
-  }
-
   .myst-store-shell {
     display: grid;
     gap: 18px;
@@ -409,7 +384,26 @@ const STYLES = `
     }
   }
 
+  @media (max-width: 620px) {
+    .myst-store-panel {
+      position: relative;
+      inset: auto;
+      grid-column: 1 / -1;
+      min-width: 0;
+      width: 100%;
+      max-height: 70dvh;
+    }
+  }
+
   @media (max-width: 520px) {
+    .myst-store-head {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .myst-entity {
+      display: none;
+    }
+
     .myst-store-items {
       grid-template-columns:
         1fr;

@@ -18,6 +18,7 @@ import {
 } from "../services/progression.js";
 import { DeveloperLetterPanel } from "./DeveloperLetterPanel.jsx";
 import { ThanksgivingArtwork } from "./ThanksgivingArtwork.jsx";
+import { WinterClimbEntry } from "./WinterClimb.jsx";
 import { isThanksgivingOpen } from "../services/thanksgivingSeason.js";
 import { formatLeaderboardTime } from "../utils/math.js";
 import { PLAYER_NAME_LIMIT, getPlayerDisplayName, getLeaderboardDisplayName, sanitizePlayerName } from "../utils/player.js";
@@ -414,6 +415,7 @@ function DeveloperLetterIcon() {
 export function LevelSelectScreen({
   onSelectLevel,
   onOpenThanksgiving,
+  onOpenWinter,
   onOpenMode,
   onPlayerNameChange,
   leaderboards,
@@ -625,6 +627,8 @@ export function LevelSelectScreen({
         </div>
 
         <UpdateNoticeBoard />
+
+        {onOpenWinter && <WinterClimbEntry onOpen={onOpenWinter} />}
 
         {onOpenMode && <PlaytimeModes playerName={initialPlayerName} onPlayerNameChange={onPlayerNameChange} onOpenMode={onOpenMode} />}
 

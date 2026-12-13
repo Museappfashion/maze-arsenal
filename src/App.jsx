@@ -5,6 +5,7 @@ import { MazeAudioEngine, queueSfx } from "./audio/MazeAudioEngine.js";
 import { LabyrinthStatusPanel, MinimapPanel, MobileHudOverlay, SettingsControls, SidebarSettings, TouchControls, mergeInputKeys, selectNextOwnedWeapon } from "./components/GameUi.jsx";
 import { LevelSelectScreen } from "./components/LevelSelectScreen.jsx";
 import { ThanksgivingEvent } from "./components/ThanksgivingEvent.jsx";
+import { WinterClimb } from "./components/WinterClimb.jsx";
 import { TowerDefenseGame } from "./components/TowerDefenseGame.jsx";
 import { HundredFloorMaze } from "./components/HundredFloorMaze.jsx";
 import { FirstTimePlayerName } from "./components/FirstTimePlayerName.jsx";
@@ -39,6 +40,12 @@ import { flushTrackedPlay, recordGameFinished, recordGameStarted, recordTrackedP
 import { recordWorldExploration } from "./services/mizEconomy.js";
 import { clamp, formatTime } from "./utils/math.js";
 import { sanitizePlayerName } from "./utils/player.js";
+
+const BONUS_MODES = {
+  towerDefense: TowerDefenseGame,
+  hundredFloor: HundredFloorMaze,
+  winterClimb: WinterClimb,
+};
 
 function getRemainingExitDistancePercent(world) {
   const startX = (world.start?.x ?? 1) + 0.5;
@@ -1164,7 +1171,7 @@ if (!playerName) {
 }
 
 if (bonusMode && !selectedLevel) {
-  const Mode = bonusMode === "towerDefense" ? TowerDefenseGame : HundredFloorMaze;
+  const Mode = BONUS_MODES[bonusMode];
   return <Mode playerName={playerName} onBack={() => { flushPlayerProgress(); setBonusMode(null); }} />;
 }
 
@@ -1176,6 +1183,7 @@ if (!selectedLevel) {
   return (
     <LevelSelectScreen
       onOpenThanksgiving={() => setThanksgivingOpen(true)}
+      onOpenWinter={() => setBonusMode("winterClimb")}
       onOpenMode={openBonusMode}
       onPlayerNameChange={changeProgressPlayer}
       onSelectLevel={startLevel}

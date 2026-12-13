@@ -1,0 +1,330 @@
+.winter-entry,
+.winter-screen {
+  color: #eaf8ff;
+  font-family: inherit;
+}
+
+.winter-entry {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: clamp(16px, 3vw, 27px);
+  border: 1px solid #5aa0b977;
+  border-radius: 18px;
+  background: radial-gradient(ellipse at 83% -45%, #6eb2cd99, transparent 65%),
+    linear-gradient(125deg, #111f37, #194968);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.winter-entry::before,
+.winter-entry::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: -1;
+  width: min(420px, 57%);
+  height: 92%;
+  background: #71bed238;
+  clip-path: polygon(0 100%, 34% 32%, 48% 50%, 66% 5%, 78% 28%, 89% 20%, 100% 48%, 100% 100%);
+  content: "";
+}
+
+.winter-entry::after {
+  width: min(500px, 62%);
+  height: 60%;
+  background: #15364dbd;
+  clip-path: polygon(0 100%, 34% 16%, 45% 40%, 61% 24%, 76% 56%, 89% 8%, 100% 33%, 100% 100%);
+}
+
+.winter-entry:hover {
+  border-color: #b5eeff;
+}
+
+.winter-entry-copy {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.winter-entry-copy strong {
+  font-size: clamp(22px, 3.7vw, 34px);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.winter-entry-copy > span {
+  color: #c8deed;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.winter-entry-action {
+  flex: none;
+  padding: 9px 13px;
+  border: 1px solid #a5ddef80;
+  border-radius: 10px;
+  background: #0c2239e0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.winter-entry-action span { margin-left: 3px; }
+
+.winter-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  overflow: hidden;
+  background: #081525;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.winter-screen *,
+.winter-entry * { box-sizing: border-box; }
+
+.winter-header,
+.winter-footer {
+  padding-inline: max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-right));
+  background: #0b1b2d;
+}
+
+.winter-header {
+  display: grid;
+  grid-template-columns: minmax(145px, 1fr) minmax(180px, 430px) minmax(68px, 1fr);
+  align-items: center;
+  gap: 18px;
+  padding-block: max(10px, env(safe-area-inset-top)) 10px;
+  border-bottom: 1px solid #6fa2c03b;
+}
+
+.winter-run-label {
+  display: grid;
+  gap: 3px;
+}
+
+.winter-run-label strong {
+  font-size: 19px;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+
+.winter-run-label span,
+.winter-temperature-limits,
+.winter-keys,
+.winter-torch-time {
+  color: #a7bfd4;
+  font-size: 11px;
+}
+
+.winter-temperature { grid-column: 2; }
+
+.winter-temperature-label,
+.winter-temperature-limits {
+  display: flex;
+  justify-content: space-between;
+}
+
+.winter-temperature-label {
+  color: #e3f3ff;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.winter-temperature-track {
+  height: 10px;
+  margin: 4px 0 3px;
+  overflow: hidden;
+  border: 1px solid #9ab9d869;
+  border-radius: 10px;
+  background: #051021;
+}
+
+.winter-temperature-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #8bdddf;
+  transition: width 90ms linear, background 160ms ease;
+}
+
+.winter-temperature[data-heat="cold"] .winter-temperature-track span { background: #7eb2fc; }
+.winter-temperature[data-heat="hot"] .winter-temperature-track span { background: #ff9874; }
+
+.winter-pause {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.winter-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #142d46;
+}
+
+.winter-canvas {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.winter-canvas:focus { outline: none; }
+
+.winter-notice {
+  position: absolute;
+  inset: auto 14px 10px;
+  justify-self: center;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 6px 10px;
+  border: 1px solid #8bb5d44d;
+  border-radius: 8px;
+  background: #08182dea;
+  color: #e1f4ff;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: none;
+}
+
+.winter-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: safe center;
+  overflow: auto;
+  padding: 12px;
+  background: #06112485;
+  overscroll-behavior: contain;
+}
+
+.winter-dialog {
+  display: grid;
+  gap: 12px;
+  width: min(460px, 100%);
+  padding: clamp(17px, 4vw, 29px);
+  border: 1px solid #79b2cf8c;
+  border-radius: 16px;
+  background: #0b2035f5;
+  box-shadow: 0 20px 65px #0007;
+}
+
+.winter-dialog h1 {
+  margin: 0;
+  font-size: clamp(25px, 6vw, 42px);
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+
+.winter-dialog p {
+  margin: 0;
+  color: #c6dceb;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.winter-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 5px;
+}
+
+.winter-button {
+  min-height: 44px;
+  padding: 7px 13px;
+  border: 1px solid #7ba5c168;
+  border-radius: 10px;
+  background: #182e46;
+  color: #eaf8ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.winter-button:hover:not(:disabled) { background: #254764; }
+.winter-button:active:not(:disabled) { background: #365d78; }
+.winter-button:disabled { opacity: 0.55; cursor: default; }
+.winter-entry:focus-visible,
+.winter-button:focus-visible { outline: 2px solid #b5eeff; outline-offset: 3px; }
+
+.winter-primary {
+  border-color: #b0e8f1;
+  background: #99ddeb;
+  color: #0b2335;
+}
+
+.winter-primary:hover:not(:disabled) { background: #bcf2fa; }
+.winter-primary:active:not(:disabled) { background: #71bccd; }
+
+.winter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  padding-block: 6px max(6px, env(safe-area-inset-bottom));
+  border-top: 1px solid #6fa2c03b;
+}
+
+.winter-keys { margin: 0; }
+.winter-torch-time { white-space: nowrap; }
+.winter-controls { display: none; }
+
+@media (max-width: 590px) {
+  .winter-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 12px;
+  }
+
+  .winter-temperature {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .winter-pause {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+@media (pointer: coarse), (any-pointer: coarse) {
+  .winter-keys,
+  .winter-torch-time { display: none; }
+  .winter-footer:not(:has(.winter-controls)) { min-height: 0; padding-block: 0; }
+  .winter-controls,
+  .winter-movement,
+  .winter-actions { display: flex; gap: 6px; }
+  .winter-controls { width: 100%; justify-content: space-between; }
+  .winter-movement .winter-button { width: 48px; font-size: 20px; }
+  .winter-jump { min-width: 62px; }
+  .winter-drop { min-width: 78px; }
+  .winter-movement .winter-button,
+  .winter-jump { touch-action: none; user-select: none; -webkit-user-select: none; }
+}
+
+@media (max-height: 370px) {
+  .winter-dialog { gap: 8px; padding: 12px 16px; }
+  .winter-dialog h1 { font-size: 24px; }
+  .winter-dialog p { font-size: 12px; }
+  .winter-dialog-actions { margin-top: 0; }
+  .winter-header { padding-block: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-temperature-track span { transition: none; }
+}

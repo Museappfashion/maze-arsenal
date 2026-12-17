@@ -1,87 +1,104 @@
-// Keep the steepest jumps within reach even when the game is running at 30 fps.
+const WIDTH = 1240;
+const STEP = 87;
 const MAX_RISE = 94;
-const START_Y = 1050;
-const STEPS = 12;
-const RISE = 76;
-const WIDTH = 1060;
+const MIN_GAP = 36;
+const MAX_GAP = 84;
+const DEPTH = 16;
+// A full jump rises just under 113 units. Leave room for the 38-unit player
+// and the underside of a solid slab wherever two platforms overlap.
+const HEADROOM = 168;
 
-function platform(center, y, width, ice) {
-  return { x: Math.round(center - width / 2), y, width, ice, strength: 1 };
+function platform(x, y, width) {
+  return { x, y, width, depth: DEPTH, strength: 1, ice: false, brittle: false, crackLeft: null };
 }
 
 function gap(a, b) {
   return Math.max(a.x - b.x - b.width, b.x - a.x - a.width);
 }
 
-function canJump(from, to) {
-  const rise = from.y - to.y;
-  return rise > 0 && rise <= MAX_RISE && gap(from, to) <= (rise < 50 ? 116 : 85);
-}
-
-function connectedPlatforms(platforms, base, summit) {
-  // Keep a branch only if it can be entered from below and climbed all the way out.
-  const sorted = [...platforms].sort((a, b) => b.y - a.y);
-  const fromBase = new Set([base]);
-  const toSummit = new Set([summit]);
-  for (const ledge of sorted) {
-    if (sorted.some(p => fromBase.has(p) && canJump(p, ledge))) fromBase.add(ledge);
-  }
-  for (const ledge of sorted.reverse()) {
-    if (sorted.some(p => toSummit.has(p) && canJump(ledge, p))) toSummit.add(ledge);
-  }
-  return platforms.filter(p => fromBase.has(p) && toSummit.has(p));
-}
-
-export function createWinterTerrain(random) {
+export function createWinterTerrain(random, level) {
   const int = (min, max) => min + Math.floor(random() * (max - min + 1));
-  const startX = int(440, WIDTH - 440);
-  const base = platform(startX, START_Y, 216, false);
-  const platforms = [base];
+  const startX = int(500, WIDTH - 500);
+  const startY = 140 + STEP * level.steps;
+  const base = platform(startX - 80, startY, 160);
+  const rows = [[base]];
+  const ledges = [base];
+  const narrow = level.scattered;
+  const widthFor = () => narrow ? int(75, 138) : int(105, 154);
+  const fits = q => q.x >= 16 && q.x + q.width <= WIDTH - 16 &&
+    ledges.every(p => Math.abs(p.y - q.y) >= HEADROOM || gap(p, q) >= MIN_GAP);
 
-  // Start with a fork and one guaranteed route. Random gaps and widths leave
-  // enough runway to reach each next ledge from a standing start near the edge.
-  const firstSide = random() < 0.5 ? -1 : 1;
-  for (const side of [firstSide, -firstSide]) {
-    platforms.push(platform(startX + side * int(120, 158), START_Y - int(68, 90), int(92, 156), true));
+  // Lay out a continuous path first. Reversals make space for a second way
+  // up, while the minimum horizontal gap lets the player clear each lip.
+  for (let i = 1; i <= level.steps; i++) {
+    const prev = rows[i - 1][0];
+    const y = i === 1 ? startY - int(81, 91)
+      : int(Math.max(prev.y - MAX_RISE, startY - i * STEP - 3),
+        Math.min(rows[i - 2][0].y - HEADROOM, startY - i * STEP + 3));
+    const width = i === level.steps ? 154 : widthFor();
+    let next;
+    if (i === 2) {
+      next = platform(startX - 64 + int(-8, 8), y, 128);
+    } else {
+      const space = i === 1 ? int(36, 48) : narrow && i % 2 === 0 ? int(65, 80) : int(38, 60);
+      let right = random() < 0.5;
+      if (i > 2 && i % 3 === 2) right = prev.x < rows[i - 2][0].x;
+      const beside = toRight => platform(toRight ? prev.x + prev.width + space : prev.x - space - width, y, width);
+      next = beside(right);
+      if (!fits(next)) next = beside(!right);
+    }
+    rows.push([next]);
+    ledges.push(next);
   }
-  let current = platform(startX + int(-14, 14), START_Y - int(144, 160), int(112, 164), random() < 0.75);
-  platforms.push(current);
-  for (let step = 3; step <= STEPS; step++) {
-    const last = step === STEPS;
-    const width = last ? 176 : int(84, 162);
-    const y = START_Y - step * RISE + (last ? 0 : int(-9, 9));
-    const gapSize = int(4, 63);
-    let right = random() < 0.5;
-    if (current.x - gapSize - width < 16) right = true;
-    if (current.x + current.width + gapSize + width > WIDTH - 16) right = false;
-    const x = right ? current.x + current.width + gapSize : current.x - gapSize - width;
-    current = platform(x + width / 2, y, width, !last && random() < 0.78);
-    platforms.push(current);
-  }
-  const summit = current;
+  const summit = rows[level.steps][0];
 
-  // Scatter extra options freely on both axes, keeping space for the hanging ice.
-  for (let attempt = 0; attempt < 850; attempt++) {
-    const width = int(72, 164);
-    const x = int(16, WIDTH - width - 16);
-    const y = int(summit.y + 12, base.y - 12);
-    const ledge = platform(x + width / 2, y, width, random() < 0.75);
-    if (platforms.some(p => Math.abs(p.y - y) < 62 && gap(p, ledge) < 44)) continue;
-    platforms.push(ledge);
+  // Mirror the horizontal coordinates for leftward jumps. The new edge
+  // must lie within jumping range of both the lower and upper landings.
+  function addBranches(i, lower, upper) {
+    if (lower.y - upper.y > 2 * MAX_RISE) return;
+    for (const side of [-1, 1]) {
+      const a = side > 0 ? lower.x + lower.width : -lower.x;
+      const b = side > 0 ? upper.x + upper.width : -upper.x;
+      const min = Math.max(a, b) + MIN_GAP;
+      const max = Math.min(a, b) + MAX_GAP;
+      if (max < min) continue;
+      const edge = int(min, max);
+      const width = widthFor();
+      const y = i === 1 ? rows[1][0].y : int(lower.y - MAX_RISE, upper.y + MAX_RISE);
+      const ledge = platform(side > 0 ? edge : -edge - width, y, width);
+      if (!fits(ledge)) continue;
+      ledges.push(ledge);
+      rows[i].push(ledge);
+    }
   }
-  const ledges = connectedPlatforms(platforms, base, summit);
+
+  // Each pass can connect branches added by the previous one.
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 1; i < level.steps; i++) {
+      for (const lower of rows[i - 1]) {
+        for (const upper of rows[i + 1]) addBranches(i, lower, upper);
+      }
+    }
+  }
+
   const torches = [];
-  for (const ledge of ledges) {
-    if (ledge === base || ledge.y < summit.y + 104) continue;
-    const x = ledge.x + ledge.width / 2;
-    if (torches.some(t => Math.abs(t.y - ledge.y) < 190 && Math.abs(t.x - x) < 240)) continue;
-    torches.push({ x, y: ledge.y, ledge });
+  const torchSpacing = level.torchSeconds <= 2 ? 2 : 3;
+  const crackSpacing = level.number >= 7 ? 3 : 4;
+  for (let i = 1; i < level.steps; i++) {
+    for (const [branch, ledge] of rows[i].entries()) {
+      const brittle = !!level.crackSeconds && (i + branch) % crackSpacing === 2;
+      ledge.brittle = brittle;
+      ledge.ice = brittle || i === 1 || (i + branch) % 3 !== 0;
+      if ((i - 1) % torchSpacing === 0) {
+        torches.push({ x: ledge.x + ledge.width / 2, y: ledge.y, ledge });
+      }
+    }
   }
   return {
     width: WIDTH,
-    height: START_Y + 80,
+    height: startY + 80,
     startX,
-    startY: START_Y,
+    startY,
     ledges,
     torches,
     shelter: { x: summit.x + summit.width / 2, y: summit.y },

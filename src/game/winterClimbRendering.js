@@ -1,6 +1,21 @@
 import { clamp } from "../utils/math.js";
 import { snowballOrigin, winterCamera } from "./winterClimb.js";
 
+// The climb goes from blue twilight through a violet sunset to polar night.
+// Each row gives the sky, horizon, distant ridge and snowcap colors.
+const WINTER_SKIES = [
+  ["#08162e", "#285c76", "#285472", "#6895aa"],
+  ["#0c1d39", "#386f88", "#2b5974", "#7cacc1"],
+  ["#171b43", "#526f9c", "#36557c", "#859cc6"],
+  ["#22193f", "#866b94", "#4c537a", "#ad9bbb"],
+  ["#301d46", "#b67686", "#5c486c", "#d4a7ae"],
+  ["#1b163e", "#775885", "#443d6a", "#a48cbd"],
+  ["#0f1336", "#46568a", "#303e70", "#7d8fbe"],
+  ["#071831", "#28637e", "#224564", "#6596ad"],
+  ["#07172d", "#24616a", "#1c4256", "#63939e"],
+  ["#070f24", "#2f456e", "#1e3555", "#7584a9"],
+];
+
 function shape(ctx, points, fill) {
   ctx.beginPath();
   ctx.moveTo(...points[0]);
@@ -17,14 +32,39 @@ function circle(ctx, x, y, radius, fill) {
   ctx.fill();
 }
 
+function drawAurora(ctx, width, height, time, level) {
+  const sway = Math.sin(time * 0.2) * height * 0.028;
+  const glow = ctx.createLinearGradient(0, 0, 0, height * 0.46);
+  glow.addColorStop(0, "#8084fb00");
+  glow.addColorStop(0.5, "#7ae8df21");
+  glow.addColorStop(1, "#77fed200");
+  ctx.beginPath();
+  ctx.moveTo(0, height * 0.33);
+  ctx.bezierCurveTo(width * 0.29, height * 0.03 + sway, width * 0.47, height * 0.49, width, height * 0.11 - sway);
+  ctx.lineTo(width, 0);
+  ctx.lineTo(0, 0);
+  ctx.fillStyle = glow;
+  ctx.fill();
+  if (level >= 9) {
+    ctx.beginPath();
+    ctx.moveTo(0, height * 0.38 + sway);
+    ctx.bezierCurveTo(width * 0.42, height * 0.5, width * 0.62, height * 0.09 - sway, width, height * 0.23);
+    ctx.lineTo(width, 0);
+    ctx.lineTo(0, 0);
+    ctx.fill();
+  }
+}
+
 function drawSky(ctx, width, height, camera, world) {
   const { time, snowDrift, gust } = world;
+  const level = world.level?.number ?? 1;
+  const [zenith, horizon, ridge, snowcap] = WINTER_SKIES[level - 1];
   const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, "#08162e");
-  sky.addColorStop(0.66, "#1a4360");
-  sky.addColorStop(1, "#326578");
+  sky.addColorStop(0, zenith);
+  sky.addColorStop(0.82, horizon);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, width, height);
+  if (level >= 7) drawAurora(ctx, width, height, time, level);
 
   const moonX = width * 0.75 - camera.x * 0.024;
   const moonY = height * 0.2;
@@ -43,9 +83,11 @@ function drawSky(ctx, width, height, camera, world) {
   for (let index = -1; index < Math.ceil(width / 168) + 1; index++) {
     const x = index * 168 - ((camera.x * 0.12) % 168);
     const summit = height * (0.43 + ((index + 7) % 4) * 0.055);
-    shape(ctx, [[x - 180, height], [x + 72, summit], [x + 280, height]], "#285472");
+    shape(ctx, [[x - 180, height], [x + 72, summit], [x + 280, height]], ridge);
+    shape(ctx, [[x + 72, summit], [x + 280, height], [x + 117, height],
+      [x + 66, summit + 62], [x + 81, summit + 41]], "#05163035");
     shape(ctx, [[x + 26, summit + 47], [x + 72, summit], [x + 115, summit + 45],
-      [x + 91, summit + 36], [x + 77, summit + 47], [x + 62, summit + 32]], "#6895aa");
+      [x + 91, summit + 36], [x + 77, summit + 47], [x + 62, summit + 32]], snowcap);
   }
 
   for (let index = -1; index < Math.ceil(width / 52) + 1; index++) {
@@ -81,50 +123,65 @@ function drawSky(ctx, width, height, camera, world) {
   ctx.stroke();
 }
 
-function drawLedge(ctx, ledge, time) {
-  const { x, y, width, ice, strength } = ledge;
+function drawLedge(ctx, ledge, world) {
+  const { x, y, width, ice, strength, brittle, crackLeft, depth = 16 } = ledge;
+  const { time } = world;
+  const bottom = y + depth;
   if (!ice) {
-    shape(ctx, [[x, y], [x + width, y], [x + width - 9, y + 27],
-      [x + width * 0.63, y + 37], [x + width * 0.22, y + 30],
-      [x + 9, y + 24]], "#10283e");
+    ctx.fillStyle = "#10283e";
+    ctx.fillRect(x, y, width, depth);
     ctx.fillStyle = "#395d75";
-    ctx.fillRect(x + 4, y + 4, width - 8, 9);
+    ctx.fillRect(x + 2, y + 4, width - 4, depth - 7);
     ctx.fillStyle = "#e0f6fc";
-    ctx.fillRect(x, y, width, 6);
+    ctx.fillRect(x, y, width, 5);
     return;
   }
 
-  const thickness = 6 + strength * 13;
-  const iceColor = ctx.createLinearGradient(0, y, 0, y + thickness + 29);
-  iceColor.addColorStop(0, "#9ce6fd");
-  iceColor.addColorStop(0.38, "#419fbc");
-  iceColor.addColorStop(1, "#1f557b");
+  // The full slab stays solid until it breaks. Only the decorative tips recede.
+  const cracking = brittle && crackLeft != null;
+  const iceColor = ctx.createLinearGradient(0, y, 0, bottom);
+  iceColor.addColorStop(0, brittle ? "#f2ddff" : "#9ce6fd");
+  iceColor.addColorStop(1, brittle ? "#9564d9" : "#328bab");
   ctx.fillStyle = iceColor;
-  ctx.fillRect(x, y, width, thickness);
+  ctx.fillRect(x, y, width, depth);
   const count = Math.floor(width / 20);
   for (let i = 0; i < count; i++) {
-    const baseX = x + i * width / count;
-    const length = (12 + (i * 19) % 27) * strength;
-    shape(ctx, [[baseX, y + thickness - 2], [baseX + 17, y + thickness - 2],
-      [baseX + 6 + i % 4, y + thickness + length]], i % 2 ? "#498faf" : "#82d6eb");
+    const baseX = x + (i + 0.5) * width / count;
+    const length = (5 + (i * 7 + x) % 12) * strength;
+    const tipColor = brittle ? (i % 2 ? "#966cce" : "#c798f7") : (i % 2 ? "#498faf" : "#82d6eb");
+    shape(ctx, [[baseX - 8, bottom - 1], [baseX + 8, bottom - 1],
+      [baseX - 2 + i % 4, bottom + length]], tipColor);
     if (strength < 0.65 && i % 3 === 1) {
       const drop = (time * 52 + i * 11) % 36;
-      circle(ctx, baseX + 8, y + thickness + length + drop, 1.5, "#90e5f2");
+      circle(ctx, baseX, bottom + length + drop, 1.5, "#90e5f2");
     }
   }
-  ctx.fillStyle = "#e1fbff";
+  ctx.fillStyle = brittle ? "#f8efff" : "#e1fbff";
   ctx.fillRect(x, y, width, 4);
 
-  if (strength < 0.58) {
-    ctx.strokeStyle = "#125674";
-    ctx.lineWidth = 2;
+  if (brittle || strength < 0.58) {
+    ctx.strokeStyle = brittle ? "#44256e" : "#125674";
+    ctx.lineWidth = cracking ? 3 : 2;
     ctx.beginPath();
-    for (let i = 26; i < width - 10; i += 31) {
-      ctx.moveTo(x + i, y + 2);
-      ctx.lineTo(x + i - 5, y + 8);
-      ctx.lineTo(x + i + 2, y + 12);
+    for (let i = 17; i < width - 10; i += cracking ? 20 : 31) {
+      ctx.moveTo(x + i, y + 1);
+      ctx.lineTo(x + i - 5, y + 7);
+      ctx.lineTo(x + i + 1, y + 10);
+      ctx.lineTo(x + i - 3, bottom);
+      if (brittle) {
+        ctx.moveTo(x + i - 5, y + 7);
+        ctx.lineTo(x + i - 11, y + 5);
+      }
     }
     ctx.stroke();
+  }
+  if (cracking) {
+    // A shrinking stripe at the player's feet stays readable on small screens.
+    const fraction = clamp(crackLeft / world.level.crackSeconds, 0, 1);
+    ctx.fillStyle = "#2a163d";
+    ctx.fillRect(x, y, width, 6);
+    ctx.fillStyle = fraction > 0.35 ? "#ffdf88" : "#ff796a";
+    ctx.fillRect(x, y, width * fraction, 5);
   }
 }
 
@@ -217,7 +274,7 @@ export function drawWinterClimb(ctx, world, width, height) {
   ctx.scale(scale, scale);
   ctx.translate(-camera.x, -camera.y);
   for (const ledge of world.ledges) {
-    if (ledge.strength > 0 && visible(ledge.x + ledge.width / 2, ledge.y, ledge.width / 2 + 50)) drawLedge(ctx, ledge, world.time);
+    if (ledge.strength > 0 && visible(ledge.x + ledge.width / 2, ledge.y, ledge.width / 2 + 50)) drawLedge(ctx, ledge, world);
   }
   if (visible(world.shelter.x, world.shelter.y, 135)) drawShelter(ctx, world.shelter);
   for (const torch of world.torches) {

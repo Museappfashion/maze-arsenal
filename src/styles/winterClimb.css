@@ -227,7 +227,7 @@
 .winter-dialog {
   display: grid;
   gap: 12px;
-  width: min(460px, 100%);
+  width: min(478px, 100%);
   padding: clamp(17px, 4vw, 29px);
   border: 1px solid #79b2cf8c;
   border-radius: 16px;
@@ -235,9 +235,23 @@
   box-shadow: 0 20px 65px #0007;
 }
 
+.winter-brief {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.winter-level-label {
+  color: #94ddeb;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .winter-dialog h1 {
   margin: 0;
-  font-size: clamp(25px, 6vw, 42px);
+  font-size: clamp(25px, 5vw, 35px);
   line-height: 1.05;
   letter-spacing: -0.04em;
 }
@@ -247,6 +261,31 @@
   color: #c6dceb;
   font-size: 14px;
   line-height: 1.5;
+}
+
+.winter-dialog .winter-instructions {
+  color: #a9c6d8;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.winter-picker-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-size: 13px;
+}
+
+.winter-picker-heading span {
+  color: #a8d5de;
+  font-size: 12px;
+}
+
+.winter-level-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .winter-dialog-actions {
@@ -284,6 +323,29 @@
 
 .winter-primary:hover:not(:disabled) { background: #bcf2fa; }
 .winter-primary:active:not(:disabled) { background: #71bccd; }
+
+.winter-level {
+  position: relative;
+  padding: 4px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.winter-level[aria-pressed="true"],
+.winter-level[aria-pressed="true"]:hover:not(:disabled) {
+  border-color: #99e4f2;
+  background: #215572;
+  box-shadow: inset 0 -3px #8cd8eb;
+  color: #effeff;
+}
+
+.winter-check {
+  position: absolute;
+  top: 1px;
+  right: 4px;
+  font-size: 12px;
+  color: #87f2cf;
+}
 
 .winter-footer {
   display: flex;
@@ -326,15 +388,46 @@
   .winter-controls { width: 100%; justify-content: space-between; }
   .winter-movement .winter-button { width: 48px; font-size: 20px; }
   .winter-jump { min-width: 62px; }
-  .winter-drop { min-width: 78px; }
+  .winter-drop { min-width: 94px; padding-inline: 7px; font-variant-numeric: tabular-nums; }
   .winter-movement .winter-button,
   .winter-jump { touch-action: none; user-select: none; -webkit-user-select: none; }
+}
+
+@media (max-width: 440px) {
+  .winter-dialog { padding: 15px; }
+  .winter-dialog-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .winter-dialog-actions .winter-button { padding-inline: 5px; }
+  .winter-dialog-actions .winter-primary:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+}
+
+@media (min-width: 560px) and (max-height: 505px) {
+  .winter-dialog[data-phase="ready"] {
+    width: min(632px, 100%);
+    grid-template-columns: minmax(0, 1fr) minmax(244px, 43%);
+    column-gap: 18px;
+    padding: 13px 16px;
+  }
+  .winter-level-picker {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+  .winter-dialog[data-phase="ready"] .winter-dialog-actions {
+    grid-column: 1;
+    grid-row: 2;
+  }
 }
 
 @media (max-height: 370px) {
   .winter-dialog { gap: 8px; padding: 12px 16px; }
   .winter-dialog h1 { font-size: 24px; }
-  .winter-dialog p { font-size: 12px; }
+  .winter-brief { gap: 4px; }
+  .winter-dialog p,
+  .winter-dialog .winter-instructions { font-size: 12px; line-height: 1.35; }
+  .winter-dialog-actions .winter-button { padding-inline: 9px; }
   .winter-dialog-actions { margin-top: 0; }
   .winter-header { padding-block: 6px; }
 }

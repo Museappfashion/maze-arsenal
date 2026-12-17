@@ -1,4 +1,5 @@
 import { clamp } from "../utils/math.js";
+import { WINTER_LEVELS } from "./winterLevels.js";
 import { createWinterTerrain } from "./winterTerrain.js";
 
 const PLAYER_WIDTH = 28;
@@ -6,13 +7,11 @@ const PLAYER_HEIGHT = 38;
 const GRAVITY = 1140;
 const JUMP_SPEED = 506;
 const RUN_SPEED = 225;
-export const TORCH_SECONDS = 3;
 const COOLING_PER_SECOND = 3.6;
 const TORCH_HEAT_PER_SECOND = 13;
 const BALL_RADIUS = 11;
 const SNOWBALL_CHILL = 20;
 const GUST_WARNING = 1.1;
-const GUST_DURATION = 1.15;
 const GUST_DRIFT = 20;
 const SHOT_WARNING = 0.75;
 
@@ -20,10 +19,12 @@ function nextGust(time, random) {
   return { at: time + 5.5 + random() * 3.5, direction: random() < 0.5 ? -1 : 1 };
 }
 
-export function createWinterClimb(random = Math.random) {
-  const terrain = createWinterTerrain(random);
+export function createWinterClimb(random = Math.random, levelNumber = 1) {
+  const level = WINTER_LEVELS[levelNumber - 1] ?? WINTER_LEVELS[0];
+  const terrain = createWinterTerrain(random, level);
   return {
     ...terrain,
+    level,
     random,
     time: 0,
     status: "playing",
@@ -37,7 +38,7 @@ export function createWinterClimb(random = Math.random) {
     player: { x: terrain.startX, y: terrain.startY, vx: 0, vy: 0, width: PLAYER_WIDTH, height: PLAYER_HEIGHT, facing: 1, grounded: true },
     gust: nextGust(0, random),
     snowDrift: 0,
-    shot: { at: 3.4, side: 0 },
+    shot: { at: level.shotInterval + 0.4, side: 0, followup: false },
     balls: [],
     highPoint: terrain.startY,
   };
@@ -58,7 +59,7 @@ export function winterCamera(world, { width = 800, height = 500 } = {}) {
 }
 
 function updateWind(world, dt) {
-  if (world.time >= world.gust.at + GUST_DURATION) world.gust = nextGust(world.time, world.random);
+  if (world.time >= world.gust.at + world.level.gustSeconds) world.gust = nextGust(world.time, world.random);
   const wind = world.time >= world.gust.at ? world.gust.direction : 0;
   world.snowDrift += wind * 360 * dt;
   return wind;
@@ -98,34 +99,48 @@ function movePlayer(world, dt, input, wind) {
     world.coyoteTime = 0;
   }
 
-  const oldY = player.y;
+  // Resolve each axis against the full slab. Sliding up an outside edge is
+  // legal, but the player must clear the lip before moving onto its top.
   const half = player.width / 2;
-  player.x = clamp(player.x + player.vx * dt, half, world.width - half);
-  player.vy += GRAVITY * dt;
-  player.y += player.vy * dt;
-  player.grounded = false;
-
-  if (player.vy > 0) {
-    let landing = null;
-    for (const ledge of world.ledges) {
-      if (ledge.strength <= 0 || oldY > ledge.y || player.y < ledge.y) continue;
-      if (player.x + half <= ledge.x || player.x - half >= ledge.x + ledge.width) continue;
-      if (!landing || ledge.y < landing.y) landing = ledge;
-    }
-    if (landing) {
-      player.y = landing.y;
-      player.vy = 0;
-      player.grounded = true;
+  const oldX = player.x;
+  const oldY = player.y;
+  let x = clamp(oldX + player.vx * dt, half, world.width - half);
+  for (const ledge of world.ledges) {
+    if (ledge.strength <= 0 || oldY <= ledge.y || oldY - player.height >= ledge.y + ledge.depth) continue;
+    if (oldX + half <= ledge.x && x + half > ledge.x) {
+      x = ledge.x - half;
+      player.vx = 0;
+    } else if (oldX - half >= ledge.x + ledge.width && x - half < ledge.x + ledge.width) {
+      x = ledge.x + ledge.width + half;
+      player.vx = 0;
     }
   }
+  player.x = x;
+  player.vy += GRAVITY * dt;
+  let y = oldY + player.vy * dt;
+  player.grounded = false;
+  for (const ledge of world.ledges) {
+    if (ledge.strength <= 0 || x + half <= ledge.x || x - half >= ledge.x + ledge.width) continue;
+    const bottom = ledge.y + ledge.depth;
+    if (oldY <= ledge.y && y >= ledge.y) {
+      y = ledge.y;
+      player.vy = 0;
+      player.grounded = true;
+    } else if (oldY - player.height >= bottom && y - player.height <= bottom) {
+      y = bottom + player.height;
+      player.vy = 0;
+    }
+  }
+  player.y = y;
   world.highPoint = Math.min(world.highPoint, player.y);
 }
 
-function updateTemperature(world, dt) {
+function updateTemperature(world, dt, wind) {
   const { player } = world;
   const wasLit = world.torchTime > 0;
   const torchSeconds = Math.min(world.torchTime, dt);
-  world.temperature += TORCH_HEAT_PER_SECOND * torchSeconds - COOLING_PER_SECOND * dt;
+  const cooling = COOLING_PER_SECOND + (wind ? world.level.windChill ?? 0 : 0);
+  world.temperature += TORCH_HEAT_PER_SECOND * torchSeconds - cooling * dt;
   world.torchTime -= torchSeconds;
   if (world.torchTime < 1e-8) world.torchTime = 0;
   if (wasLit && !world.torchTime) showNotice(world, "Torch burned out");
@@ -135,7 +150,7 @@ function updateTemperature(world, dt) {
       Math.abs(item.x - player.x) <= 23 && Math.abs(item.y - player.y) <= 15);
     if (torch) {
       torch.collected = true;
-      world.torchTime = TORCH_SECONDS;
+      world.torchTime = world.level.torchSeconds;
       showNotice(world, "Torch lit · drop it if you get too warm");
     }
   }
@@ -146,13 +161,22 @@ function meltIce(world, dt) {
   const warmth = clamp((temperature - 30) / 70, 0, 1);
   for (const ledge of world.ledges) {
     if (!ledge.ice || ledge.strength === 0) continue;
-    if (player.x < ledge.x - 52 || player.x > ledge.x + ledge.width + 52) continue;
+    const onIce = player.grounded && player.y === ledge.y &&
+      player.x + player.width / 2 > ledge.x && player.x - player.width / 2 < ledge.x + ledge.width;
+    if (onIce && ledge.brittle && ledge.crackLeft == null) {
+      ledge.crackLeft = world.level.crackSeconds;
+      showNotice(world, "Ice cracking · jump now");
+    }
+    // Once a fracture starts it keeps spreading even after the player jumps away.
+    if (ledge.crackLeft != null) {
+      ledge.crackLeft = Math.max(0, ledge.crackLeft - dt);
+      if (ledge.crackLeft < 1e-8) ledge.strength = 0;
+    }
     const verticalDistance = Math.abs(player.y - ledge.y);
-    if (verticalDistance > 88) continue;
-    const onIce = player.grounded && player.y === ledge.y;
-    const heatTransfer = warmth * warmth * 0.68 * (1 - verticalDistance / 108);
-    const meltRate = heatTransfer + (onIce ? 0.07 : 0);
-    ledge.strength = Math.max(0, ledge.strength - meltRate * dt);
+    if (verticalDistance <= 88 && player.x >= ledge.x - 52 && player.x <= ledge.x + ledge.width + 52) {
+      const heatTransfer = warmth * warmth * 0.68 * (1 - verticalDistance / 108);
+      ledge.strength = Math.max(0, ledge.strength - (heatTransfer + (onIce ? 0.07 : 0)) * dt);
+    }
     if (ledge.strength > 0) continue;
     world.torches = world.torches.filter(torch => torch.ledge !== ledge);
     if (onIce) {
@@ -189,7 +213,9 @@ function launchSnowball(world, viewport) {
     vy: (targetY - y) / flight - gravity * flight / 2,
     gravity, life: flight + 1.5,
   });
-  world.shot = { at: time + 3.1 + random() * 1.6, side: 0 };
+  const followup = Boolean(world.level.volleys && !shot.followup);
+  const delay = followup ? 1.1 : world.level.shotInterval + (random() - 0.5) * 0.6;
+  world.shot = { at: time + delay, side: 0, followup };
 }
 
 function updateSnowballs(world, dt) {
@@ -226,7 +252,7 @@ export function stepWinterClimb(world, dt, input = {}, viewport) {
   world.time += seconds;
   const wind = updateWind(world, seconds);
   movePlayer(world, seconds, input, wind);
-  updateTemperature(world, seconds);
+  updateTemperature(world, seconds, wind);
   meltIce(world, seconds);
   updateSnowballs(world, seconds);
   launchSnowball(world, viewport);
@@ -241,6 +267,7 @@ export function stepWinterClimb(world, dt, input = {}, viewport) {
 
 export function readWinterClimb(world) {
   return {
+    level: world.level,
     time: world.time,
     temperature: Math.round(world.temperature),
     torchTime: world.torchTime,

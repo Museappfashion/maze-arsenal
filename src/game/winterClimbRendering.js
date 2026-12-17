@@ -1,4 +1,5 @@
 import { clamp } from "../utils/math.js";
+import { snowballOrigin, winterCamera } from "./winterClimb.js";
 
 function shape(ctx, points, fill) {
   ctx.beginPath();
@@ -16,7 +17,8 @@ function circle(ctx, x, y, radius, fill) {
   ctx.fill();
 }
 
-function drawSky(ctx, width, height, camera, time) {
+function drawSky(ctx, width, height, camera, world) {
+  const { time, snowDrift, gust } = world;
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   sky.addColorStop(0, "#08162e");
   sky.addColorStop(0.66, "#1a4360");
@@ -58,11 +60,25 @@ function drawSky(ctx, width, height, camera, time) {
     }
   }
 
-  for (let index = 0; index < 58; index++) {
-    const x = (index * 103.7 + time * (8 + index % 9) - camera.x * 0.04) % (width + 10);
-    const y = (index * 57.9 + time * (15 + index % 13)) % height;
-    circle(ctx, x, y, 0.6 + index % 4 * 0.28, index % 3 ? "#d9f4ff65" : "#ffffffa6");
+  const wind = time >= gust.at ? gust.direction : 0;
+  const span = width + 100;
+  ctx.strokeStyle = "#c6f0ff80";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let index = 0; index < 78; index++) {
+    const depth = 0.7 + (index % 5) * 0.14;
+    const offset = index * 103.7 + (time * 12 + snowDrift) * depth - camera.x * 0.04;
+    const x = ((offset % span) + span) % span - 50;
+    const y = (index * 57.9 + time * (22 + index % 13)) % height;
+    if (wind && index % 3 === 0) {
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - wind * 24, y - 5, x - wind * 52 * depth, y - 3);
+    } else {
+      ctx.moveTo(x + depth, y);
+      ctx.arc(x, y, depth, 0, Math.PI * 2);
+    }
   }
+  ctx.stroke();
 }
 
 function drawLedge(ctx, ledge, time) {
@@ -145,27 +161,23 @@ function drawShelter(ctx, { x, y }) {
   ctx.fillRect(x - 38, y - 49, 14, 15);
 }
 
-function drawThrower(ctx, thrower, player, time) {
-  const { x, y, target, releaseAt } = thrower;
-  const direction = Math.sign((target?.x ?? player.x) - x) || 1;
-  if (target) {
-    ctx.strokeStyle = "#b7f3ff80";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([4, 7]);
-    ctx.beginPath();
-    ctx.moveTo(x + direction * 20, y - 39);
-    ctx.lineTo(target.x, target.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    circle(ctx, x + direction * 20, y - 39, 10 + 2 * Math.sin((releaseAt - time) * 17), "#d2faff");
-  }
-  circle(ctx, x, y - 15, 15, "#9ecee5");
-  circle(ctx, x + 2, y - 35, 12, "#d6edfa");
-  shape(ctx, [[x - 13, y - 32], [x - 9, y - 47], [x + 13, y - 48],
-    [x + 16, y - 35]], "#457694");
-  circle(ctx, x + direction * 6, y - 35, 2.2, "#10294a");
-  ctx.fillStyle = "#72c3da";
-  ctx.fillRect(x - 12, y - 25, 26, 5);
+function drawSnowballWarning(ctx, world, camera) {
+  const { side, at } = world.shot;
+  if (!side) return;
+  const { y } = snowballOrigin(world, camera);
+  // Face in from the same edge the shot will cross, at a readable size on phones.
+  const size = Math.max(1, 1 / camera.scale);
+  const x = camera.x + (side < 0 ? 0 : camera.width) - side * 21 * size;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(-side * size, size);
+  circle(ctx, 0, 0, 16 + 2 * Math.sin((at - world.time) * 16), "#ffb56a60");
+  circle(ctx, 0, 0, 14, "#ffc27d");
+  circle(ctx, 0, 0, 12, "#182f4a");
+  circle(ctx, -1, 0, 7, "#b2eefa");
+  circle(ctx, -3, -2, 3, "#ffffff");
+  shape(ctx, [[16, -7], [25, 0], [16, 7], [19, 0]], "#ffcf90");
+  ctx.restore();
 }
 
 function drawPlayer(ctx, world) {
@@ -195,17 +207,12 @@ function drawPlayer(ctx, world) {
 }
 
 export function drawWinterClimb(ctx, world, width, height) {
-  const scale = Math.min(width / 475, height / 280, 1.25);
-  const viewWidth = width / scale;
-  const viewHeight = height / scale;
-  const camera = {
-    x: clamp(world.player.x - viewWidth * 0.49 + world.player.facing * 30, 0, Math.max(0, world.width - viewWidth)),
-    y: clamp(world.player.y - viewHeight * 0.65, 0, Math.max(0, world.height - viewHeight)),
-  };
+  const camera = winterCamera(world, { width, height });
+  const { width: viewWidth, height: viewHeight, scale } = camera;
   const visible = (x, y, size = 110) => x + size >= camera.x && x - size <= camera.x + viewWidth &&
     y + size >= camera.y && y - size <= camera.y + viewHeight;
 
-  drawSky(ctx, width, height, camera, world.time);
+  drawSky(ctx, width, height, camera, world);
   ctx.save();
   ctx.scale(scale, scale);
   ctx.translate(-camera.x, -camera.y);
@@ -216,14 +223,12 @@ export function drawWinterClimb(ctx, world, width, height) {
   for (const torch of world.torches) {
     if (!torch.collected && visible(torch.x, torch.y)) drawTorch(ctx, torch.x, torch.y - 4, world.time);
   }
-  for (const thrower of world.throwers) {
-    if (visible(thrower.x, thrower.y) || thrower.target) drawThrower(ctx, thrower, world.player, world.time);
-  }
   for (const ball of world.balls) {
     circle(ctx, ball.x - ball.vx * 0.06, ball.y - ball.vy * 0.06, 6, "#91d9ff65");
     circle(ctx, ball.x, ball.y, 11, "#b2eefa");
     circle(ctx, ball.x - 3, ball.y - 3, 4, "#f1fcff");
   }
   drawPlayer(ctx, world);
+  drawSnowballWarning(ctx, world, camera);
   ctx.restore();
 }

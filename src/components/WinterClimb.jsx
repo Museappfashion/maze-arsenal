@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb } from "../game/winterClimb.js";
+import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb, TORCH_SECONDS } from "../game/winterClimb.js";
 import { drawWinterClimb } from "../game/winterClimbRendering.js";
 import { flushTrackedPlay, recordGameFinished, recordGameStarted, recordTrackedPlay } from "../services/developerAnalytics.js";
 import { formatTime } from "../utils/math.js";
@@ -10,7 +10,7 @@ const RIGHT_KEYS = ["d", "arrowright"];
 const JUMP_KEYS = [" ", "w", "arrowup"];
 
 const RESULTS = {
-  frozen: ["You froze", "Use the torches to stay warm and dodge incoming ice balls."],
+  frozen: ["You froze", "Use the torches to stay warm and dodge incoming snowballs."],
   overheated: ["You overheated", "Drop your torch when the temperature gets close to the hot end."],
   fell: ["You fell", "Jump between ledges before the ice melts beneath you."],
   sheltered: ["You reached shelter", "You made it through the storm."],
@@ -21,7 +21,7 @@ export function WinterClimbEntry({ onOpen }) {
     <button type="button" className="winter-entry" onClick={onOpen}>
       <span className="winter-entry-copy">
         <strong>Winter Climb</strong>
-        <span>Dodge ice balls and climb melting ledges to reach shelter.</span>
+        <span>Dodge snowballs and fight the wind on a new climb every run.</span>
       </span>
       <span className="winter-entry-action">Play <span aria-hidden="true">↗</span></span>
     </button>
@@ -73,7 +73,8 @@ export function WinterClimb({ onBack, playerName }) {
   }, [changePhase, playerName]);
 
   const start = () => {
-    worldRef.current = createWinterClimb();
+    // Start on the terrain shown behind the instructions. Only retries reroll it.
+    if (phaseRef.current !== "ready") worldRef.current = createWinterClimb();
     setHud(readWinterClimb(worldRef.current));
     changePhase("playing");
     void recordGameStarted({ playerName });
@@ -163,7 +164,7 @@ export function WinterClimb({ onBack, playerName }) {
           left: LEFT_KEYS.some(key => keys.current.has(key)) || heldPointers.includes("left"),
           right: RIGHT_KEYS.some(key => keys.current.has(key)) || heldPointers.includes("right"),
           jump: jump.current,
-        });
+        }, { width, height });
         jump.current = false;
         recordTrackedPlay(playerName, world.time - before);
         dirty = true;
@@ -201,7 +202,7 @@ export function WinterClimb({ onBack, playerName }) {
   const holdingTorch = hud.torchTime > 0;
   const playing = phase === "playing";
   const [title, description] = phase === "ready"
-    ? ["Winter Climb", "Climb to the shelter. Ice balls chill you and torches warm you for five seconds. The warmer you get, the faster nearby ice melts. Drop your torch before you overheat."]
+    ? ["Winter Climb", `Climb to the shelter. Dodge snowballs and push against gusts to slow your drift. Torches warm you for ${TORCH_SECONDS} seconds. Heat melts ice faster, so drop your torch before you overheat.`]
     : phase === "paused"
       ? ["Climb paused", "Take a break, then pick up where you left off."]
       : RESULTS[hud.status] ?? [];
@@ -220,6 +221,12 @@ export function WinterClimb({ onBack, playerName }) {
       <div className="winter-stage">
         <canvas ref={canvasRef} className="winter-canvas" tabIndex={playing ? 0 : -1}
           aria-label="Winter Climb platformer. Use A and D or the arrow keys to move, Space to jump, and E to drop your torch." />
+        {playing && hud.gustDirection !== 0 && (
+          <div className="winter-wind" data-active={hud.gustActive} role="status">
+            {hud.gustActive ? "Gust" : "Gust coming"} {hud.gustDirection > 0 ? "→" : "←"}
+            {hud.gustActive && (hud.gustDirection > 0 ? " · Hold ←" : " · Hold →")}
+          </div>
+        )}
         {playing && hud.notice && <div className="winter-notice" role="status">{hud.notice}</div>}
         {!playing && (
           <div className="winter-overlay">

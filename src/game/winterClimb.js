@@ -1,41 +1,30 @@
 import { clamp } from "../utils/math.js";
+import { createWinterTerrain } from "./winterTerrain.js";
 
-const WIDTH = 1520;
-const HEIGHT = 1120;
-const START_Y = 1040;
 const PLAYER_WIDTH = 28;
 const PLAYER_HEIGHT = 38;
 const GRAVITY = 1140;
 const JUMP_SPEED = 506;
 const RUN_SPEED = 225;
-const TORCH_SECONDS = 5;
-const COOLING_PER_SECOND = 2.3;
+export const TORCH_SECONDS = 3;
+const COOLING_PER_SECOND = 3.6;
 const TORCH_HEAT_PER_SECOND = 13;
 const BALL_RADIUS = 11;
-const BALL_GRAVITY = 350;
-const AIM_SECONDS = 0.72;
+const SNOWBALL_CHILL = 20;
+const GUST_WARNING = 1.1;
+const GUST_DURATION = 1.15;
+const GUST_DRIFT = 20;
+const SHOT_WARNING = 0.75;
 
-// The route rises to the right, then switches back toward the shelter.
-const LEDGES = [
-  [0, START_Y, 364, false],
-  [262, 952, 172, true],
-  [474, 874, 146, true],
-  [664, 796, 164, false],
-  [868, 712, 142, true],
-  [1042, 628, 138, false],
-  [1210, 548, 155, true],
-  [1058, 466, 129, true],
-  [872, 388, 152, false],
-  [698, 306, 141, true],
-  [538, 222, 126, true],
-  [382, 140, 128, false],
-  [178, 140, 174, false],
-];
+function nextGust(time, random) {
+  return { at: time + 5.5 + random() * 3.5, direction: random() < 0.5 ? -1 : 1 };
+}
 
-export function createWinterClimb() {
+export function createWinterClimb(random = Math.random) {
+  const terrain = createWinterTerrain(random);
   return {
-    width: WIDTH,
-    height: HEIGHT,
+    ...terrain,
+    random,
     time: 0,
     status: "playing",
     temperature: 46,
@@ -45,23 +34,34 @@ export function createWinterClimb() {
     notice: "",
     noticeUntil: 0,
     hitUntil: 0,
-    player: { x: 106, y: START_Y, vx: 0, vy: 0, width: PLAYER_WIDTH, height: PLAYER_HEIGHT, facing: 1, grounded: true },
-    ledges: LEDGES.map(([x, y, width, ice]) => ({ x, y, width, ice, strength: 1 })),
-    torches: [
-      { x: 336, y: 952 },
-      { x: 954, y: 712 },
-      { x: 927, y: 388 },
-    ],
-    throwers: [
-      { x: 769, y: 796, readyAt: 1.6, interval: 3.2 },
-      { x: 1129, y: 628, readyAt: 2.5, interval: 3.5 },
-      { x: 979, y: 388, readyAt: 3.4, interval: 3.1 },
-      { x: 448, y: 140, readyAt: 4.4, interval: 3.4 },
-    ].map(thrower => ({ ...thrower, releaseAt: 0, target: null })),
+    player: { x: terrain.startX, y: terrain.startY, vx: 0, vy: 0, width: PLAYER_WIDTH, height: PLAYER_HEIGHT, facing: 1, grounded: true },
+    gust: nextGust(0, random),
+    snowDrift: 0,
+    shot: { at: 3.4, side: 0 },
     balls: [],
-    shelter: { x: 254, y: 140 },
-    highPoint: START_Y,
+    highPoint: terrain.startY,
   };
+}
+
+// The renderer and the snowball launcher must agree on the current view,
+// including when the player rotates a phone during a warning.
+export function winterCamera(world, { width = 800, height = 500 } = {}) {
+  const scale = Math.min(width / 475, height / 280, 1.25) || 1;
+  const viewWidth = width / scale;
+  const viewHeight = height / scale;
+  return {
+    scale, width: viewWidth, height: viewHeight,
+    x: viewWidth >= world.width ? (world.width - viewWidth) / 2
+      : clamp(world.player.x - viewWidth / 2, 0, world.width - viewWidth),
+    y: Math.min(Math.max(0, world.player.y - viewHeight * 0.65), world.height - viewHeight),
+  };
+}
+
+function updateWind(world, dt) {
+  if (world.time >= world.gust.at + GUST_DURATION) world.gust = nextGust(world.time, world.random);
+  const wind = world.time >= world.gust.at ? world.gust.direction : 0;
+  world.snowDrift += wind * 360 * dt;
+  return wind;
 }
 
 function showNotice(world, text) {
@@ -76,10 +76,16 @@ export function dropWinterTorch(world) {
   return true;
 }
 
-function movePlayer(world, dt, input) {
+function movePlayer(world, dt, input, wind) {
   const { player } = world;
   const direction = Number(Boolean(input.right)) - Number(Boolean(input.left));
-  const targetSpeed = direction * RUN_SPEED;
+  let targetSpeed = direction * RUN_SPEED;
+  if (wind) {
+    // Even a full counter-steer leaves a small downwind drift.
+    const speed = direction === -wind ? GUST_DRIFT : direction === wind ? RUN_SPEED + 65 : 100;
+    targetSpeed = wind * speed;
+    player.vx = wind * Math.max(GUST_DRIFT, wind * player.vx);
+  }
   const acceleration = player.grounded ? 1850 : 1300;
   player.vx += clamp(targetSpeed - player.vx, -acceleration * dt, acceleration * dt);
   if (direction) player.facing = direction;
@@ -121,6 +127,7 @@ function updateTemperature(world, dt) {
   const torchSeconds = Math.min(world.torchTime, dt);
   world.temperature += TORCH_HEAT_PER_SECOND * torchSeconds - COOLING_PER_SECOND * dt;
   world.torchTime -= torchSeconds;
+  if (world.torchTime < 1e-8) world.torchTime = 0;
   if (wasLit && !world.torchTime) showNotice(world, "Torch burned out");
 
   if (world.torchTime === 0) {
@@ -146,7 +153,9 @@ function meltIce(world, dt) {
     const heatTransfer = warmth * warmth * 0.68 * (1 - verticalDistance / 108);
     const meltRate = heatTransfer + (onIce ? 0.07 : 0);
     ledge.strength = Math.max(0, ledge.strength - meltRate * dt);
-    if (onIce && ledge.strength === 0) {
+    if (ledge.strength > 0) continue;
+    world.torches = world.torches.filter(torch => torch.ledge !== ledge);
+    if (onIce) {
       player.grounded = false;
       world.coyoteTime = 0.1;
       showNotice(world, "The ice gave way");
@@ -154,50 +163,52 @@ function meltIce(world, dt) {
   }
 }
 
-function throwIceBalls(world) {
-  const { player } = world;
-  for (const thrower of world.throwers) {
-    const y = thrower.y - 39;
-    if (thrower.target) {
-      if (world.time < thrower.releaseAt) continue;
-      const { x: targetX, y: targetY } = thrower.target;
-      const x = thrower.x + Math.sign(targetX - thrower.x) * 19;
-      const flight = clamp(Math.hypot(targetX - x, targetY - y) / 345, 0.3, 1);
-      world.balls.push({
-        x, y, vx: (targetX - x) / flight,
-        vy: (targetY - y - BALL_GRAVITY * flight ** 2 / 2) / flight,
-        life: 2.5,
-      });
-      thrower.target = null;
-      thrower.readyAt = world.time + thrower.interval;
-      continue;
-    }
-
-    const targetY = player.y - player.height / 2;
-    if (world.time < thrower.readyAt || Math.abs(targetY - y) > 200 ||
-        Math.hypot(player.x - thrower.x, targetY - y) > 345) continue;
-    thrower.target = { x: clamp(player.x + 0.18 * player.vx, 0, world.width), y: targetY };
-    thrower.releaseAt = world.time + AIM_SECONDS;
-  }
+export function snowballOrigin(world, camera) {
+  const x = world.shot.side < 0 ? camera.x - 36 : camera.x + camera.width + 36;
+  return { x, y: world.player.y - world.player.height };
 }
 
-function updateIceBalls(world, dt) {
+function launchSnowball(world, viewport) {
+  const { shot, time, player, random } = world;
+  if (time < shot.at - SHOT_WARNING) return;
+  const camera = winterCamera(world, viewport);
+  if (!shot.side) {
+    // Don't launch from the near edge when the player is against a world boundary.
+    const offset = player.x - camera.x;
+    shot.side = offset < 165 ? 1 : camera.width - offset < 165 ? -1 : random() < 0.5 ? -1 : 1;
+  }
+  if (time < shot.at) return;
+  const { x, y } = snowballOrigin(world, camera);
+  const targetX = player.x + player.vx * 0.15;
+  const targetY = player.y - player.height / 2;
+  const flight = clamp(Math.abs(targetX - x) / 405, 0.76, 1.55);
+  // Cap the arc on wide screens so it keeps the same clearance under overhead ice.
+  const gravity = Math.min(350, 240 / (flight * flight));
+  world.balls.push({
+    x, y, vx: (targetX - x) / flight,
+    vy: (targetY - y) / flight - gravity * flight / 2,
+    gravity, life: flight + 1.5,
+  });
+  world.shot = { at: time + 3.1 + random() * 1.6, side: 0 };
+}
+
+function updateSnowballs(world, dt) {
   const { player } = world;
   world.balls = world.balls.filter(ball => {
     const oldY = ball.y;
     ball.life -= dt;
-    ball.vy += BALL_GRAVITY * dt;
+    ball.vy += ball.gravity * dt;
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
-    if (ball.life <= 0 || ball.x < -30 || ball.x > world.width + 30 || ball.y > world.height) return false;
+    if (ball.life <= 0 || ball.y > world.height) return false;
 
     const nearX = clamp(ball.x, player.x - player.width / 2, player.x + player.width / 2);
     const nearY = clamp(ball.y, player.y - player.height, player.y);
     if (Math.hypot(ball.x - nearX, ball.y - nearY) <= BALL_RADIUS) {
       if (world.time >= world.hitUntil) {
-        world.temperature -= 13;
+        world.temperature -= SNOWBALL_CHILL;
         world.hitUntil = world.time + 0.7;
-        showNotice(world, "Ice ball hit · temperature dropped");
+        showNotice(world, `Snowball hit · −${SNOWBALL_CHILL} heat`);
       }
       return false;
     }
@@ -208,16 +219,17 @@ function updateIceBalls(world, dt) {
   });
 }
 
-export function stepWinterClimb(world, dt, input = {}) {
+export function stepWinterClimb(world, dt, input = {}, viewport) {
   if (world.status !== "playing" || !Number.isFinite(dt) || dt <= 0) return;
   // Bound a stalled frame so physics never jumps through a ledge.
   const seconds = Math.min(dt, 1 / 30);
   world.time += seconds;
-  movePlayer(world, seconds, input);
+  const wind = updateWind(world, seconds);
+  movePlayer(world, seconds, input, wind);
   updateTemperature(world, seconds);
   meltIce(world, seconds);
-  throwIceBalls(world);
-  updateIceBalls(world, seconds);
+  updateSnowballs(world, seconds);
+  launchSnowball(world, viewport);
 
   world.temperature = clamp(world.temperature, 0, 100);
   if (world.temperature === 0) world.status = "frozen";
@@ -233,7 +245,9 @@ export function readWinterClimb(world) {
     temperature: Math.round(world.temperature),
     torchTime: world.torchTime,
     status: world.status,
-    progress: clamp((START_Y - world.highPoint) / (START_Y - world.shelter.y), 0, 1),
+    progress: clamp((world.startY - world.highPoint) / (world.startY - world.shelter.y), 0, 1),
+    gustDirection: world.time >= world.gust.at - GUST_WARNING ? world.gust.direction : 0,
+    gustActive: world.time >= world.gust.at,
     notice: world.time < world.noticeUntil ? world.notice : "",
   };
 }

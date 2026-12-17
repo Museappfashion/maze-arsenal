@@ -182,6 +182,7 @@
 
 .winter-canvas:focus { outline: none; }
 
+.winter-wind,
 .winter-notice {
   position: absolute;
   inset: auto 14px 10px;
@@ -197,6 +198,19 @@
   font-size: 12px;
   font-weight: 650;
   pointer-events: none;
+}
+
+.winter-wind {
+  inset: 10px 14px auto;
+  border-color: #f7c07c99;
+  color: #ffd293;
+  font-weight: 800;
+}
+
+.winter-wind[data-active="true"] {
+  border-color: #d1f6ff;
+  background: #b7ebff;
+  color: #0e2641;
 }
 
 .winter-overlay {

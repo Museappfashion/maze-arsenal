@@ -200,6 +200,19 @@ function drawLedge(ctx, ledge, world) {
   } else if (strength < 0.58) {
     drawFractures(ctx, ledge, 1 - strength / 0.58);
   }
+  for (const { left, right } of ledge.snow ?? []) {
+    const w = right - left;
+    ctx.fillStyle = "#b6d9ff";
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.quadraticCurveTo(left + w * 0.15, y - 15, left + w * 0.42, y - 10);
+    ctx.quadraticCurveTo(right - w * 0.14, y - 18, right, y);
+    ctx.fill();
+    ctx.fillStyle = "#f6fbff";
+    ctx.beginPath();
+    ctx.ellipse(left + w / 2, y - 5, w / 2, Math.min(w / 2, 6), 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
 }
 
 function drawTorch(ctx, x, y, time) {
@@ -241,6 +254,12 @@ function drawPlayer(ctx, world) {
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.scale(player.facing, 1);
+  if (world.boostUntil > time) {
+    for (let i = 0; i < 4; i++) {
+      const length = 24 + (time * 95 + i * 13) % 30;
+      shape(ctx, [[-7, -6 - i * 6], [-length, -5 - i * 6], [-10, -3 - i * 6]], "#8fffeaab");
+    }
+  }
   if (time < hitUntil && Math.floor(time * 30) % 2) ctx.globalAlpha = 0.66;
   ctx.strokeStyle = "#172339";
   ctx.lineWidth = 6;
@@ -251,14 +270,60 @@ function drawPlayer(ctx, world) {
   ctx.moveTo(4, -13);
   ctx.lineTo(5 - stride, -3);
   ctx.stroke();
+  if (world.level.boots) {
+    for (const foot of [-5 + stride, 5 - stride]) {
+      ctx.fillStyle = world.level.boots === "speedy" ? "#4ad4c2" : "#efac40";
+      ctx.fillRect(foot - 4, -9, 8, 7);
+      ctx.fillRect(foot - 4, -5, 12, 5);
+      ctx.fillStyle = world.airJump ? "#fff9be" : "#29425c";
+      ctx.fillRect(foot - 4, -3, 12, 2);
+    }
+  }
   shape(ctx, [[-9, -32], [9, -32], [12, -13], [-11, -13]], "#dc825e");
   shape(ctx, [[-9, -28], [-18 - stride, -28], [-14 - stride, -33], [8, -33],
     [9, -27]], "#ffb770");
   circle(ctx, 2, -36, 8, "#f4c5a3");
   shape(ctx, [[-7, -36], [-5, -45], [6, -46], [11, -39], [11, -36]], "#b95d57");
   circle(ctx, 6, -36, 1.3, "#152539");
+  if (world.stunUntil > time) {
+    shape(ctx, [[-19, 0], [-22, -28], [-10, -49], [12, -45], [21, -20], [16, 0]], "#98defdbd");
+    shape(ctx, [[-19, 0], [-22, -28], [-10, -49], [-13, -23]], "#e0fcff");
+    shape(ctx, [[-14, -5], [10, -39], [16, -30]], "#edffffaf");
+  }
   ctx.restore();
   if (torchTime > 0) drawTorch(ctx, player.x + player.facing * 16, player.y - 15, time);
+}
+
+function drawAvalanche(ctx, { y, spans }, time) {
+  const snow = ctx.createLinearGradient(0, y - 94, 0, y);
+  snow.addColorStop(0, "#d9f6ff00");
+  snow.addColorStop(0.8, "#e5f6fff2");
+  snow.addColorStop(1, "#b4dafa");
+  for (const { left, right } of spans) {
+    ctx.save();
+    const edge = Math.min(20, (right - left) / 2);
+    ctx.beginPath();
+    ctx.moveTo(left + edge, y - 115);
+    ctx.quadraticCurveTo(left - edge, y, left + edge, y);
+    ctx.lineTo(right - edge, y);
+    ctx.quadraticCurveTo(right + edge, y, right - edge, y - 115);
+    ctx.clip();
+    ctx.fillStyle = snow;
+    ctx.fillRect(left, y - 94, right - left, 75);
+    for (let i = Math.floor(left / 14); i <= Math.ceil(right / 14); i++) {
+      const x = i * 14;
+      const crest = y - 18 - 4 * Math.sin(i * 1.2 + time * 6);
+      const radius = 14 + 3 * Math.sin(i + time * 5);
+      circle(ctx, x, crest, radius, "#b6daf4");
+      circle(ctx, x - 2, crest - 6, radius + 1, "#f3fcff");
+      circle(ctx, x + 8, crest - 16, radius - 6, "#ffffff");
+      for (let j = 0; j < 3; j++) {
+        const lift = (i * 37 + j * 19 + time * 83) % 85;
+        circle(ctx, x + 6 * Math.sin(i + lift / 13), y - 24 - lift, 1.5 + j, "#ffffffb3");
+      }
+    }
+    ctx.restore();
+  }
 }
 
 export function drawWinterClimb(ctx, world, width, height) {
@@ -284,5 +349,6 @@ export function drawWinterClimb(ctx, world, width, height) {
     circle(ctx, ball.x - 3, ball.y - 3, 4, "#f1fcff");
   }
   drawPlayer(ctx, world);
+  if (world.avalanche) drawAvalanche(ctx, world.avalanche, world.time);
   ctx.restore();
 }

@@ -421,3 +421,58 @@
 @media (prefers-reduced-motion: reduce) {
   .winter-temperature-track span { transition: none; }
 }
+
+.winter-gear {
+  position: absolute;
+  top: 9px;
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  border: 1px solid #a1cfee48;
+  border-radius: 8px;
+  background: #071427bf;
+  color: #dceeff;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.winter-gear span {
+  min-width: 15px;
+  color: #ffdb86;
+  text-align: center;
+}
+
+.winter-gear[data-active="true"],
+.winter-boost[data-active="true"] {
+  background: #154953;
+  border-color: #71e8d7;
+  color: #96fbe7;
+}
+
+.winter-boost {
+  color: #93f1df;
+  padding-inline: 9px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (max-width: 400px) {
+  .winter-controls[data-speedy="true"] .winter-actions { flex: 1; }
+  .winter-controls[data-speedy="true"] .winter-button {
+    padding-inline: 2px;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .winter-controls[data-speedy="true"] .winter-movement .winter-button {
+    width: 44px;
+    font-size: 20px;
+  }
+  .winter-controls[data-speedy="true"] .winter-drop { flex: 1.35; font-size: 11px; }
+  .winter-controls[data-speedy="true"] .winter-boost,
+  .winter-controls[data-speedy="true"] .winter-jump { flex: 1; }
+}

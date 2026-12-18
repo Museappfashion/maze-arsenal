@@ -3,6 +3,7 @@ import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb } 
 import { WINTER_LEVELS } from "../game/winterLevels.js";
 import { playerProgressId } from "../services/playerProgress.js";
 import { drawWinterClimb } from "../game/winterClimbRendering.js";
+import { WinterLodge } from "./WinterLodge.jsx";
 import { flushTrackedPlay, recordGameFinished, recordGameStarted, recordTrackedPlay } from "../services/developerAnalytics.js";
 import { formatTime } from "../utils/math.js";
 import "../styles/winterClimb.css";
@@ -59,7 +60,7 @@ export function WinterClimbEntry({ onOpen }) {
     <button type="button" className="winter-entry" onClick={onOpen}>
       <span className="winter-entry-copy">
         <strong>Winter Climb</strong>
-        <span>Dodge snowballs and cross cracking ice on 10 mountain climbs.</span>
+        <span>Cross cracking ice, earn new boots and outrun avalanches on 10 climbs.</span>
       </span>
       <span className="winter-entry-action">Play <span aria-hidden="true">↗</span></span>
     </button>
@@ -170,12 +171,13 @@ export function WinterClimb({ onBack, playerName }) {
         event.preventDefault();
       }
       if (phaseRef.current !== "playing") return;
-      if (LEFT_KEYS.includes(key) || RIGHT_KEYS.includes(key)) {
+      if (LEFT_KEYS.includes(key) || RIGHT_KEYS.includes(key) || key === "arrowdown") {
         event.preventDefault();
         keys.current.add(key);
       }
       if (JUMP_KEYS.includes(key) && !(key === " " && event.target instanceof Element && event.target.closest("button"))) {
         event.preventDefault();
+        keys.current.add(key);
         if (!event.repeat) jump.current = true;
       }
       if (key === "e" && !event.repeat) dropTorch();
@@ -233,6 +235,8 @@ export function WinterClimb({ onBack, playerName }) {
           left: LEFT_KEYS.some(key => keys.current.has(key)) || heldPointers.includes("left"),
           right: RIGHT_KEYS.some(key => keys.current.has(key)) || heldPointers.includes("right"),
           jump: jump.current,
+          jumpHeld: JUMP_KEYS.some(key => keys.current.has(key)) || heldPointers.includes("jump"),
+          down: keys.current.has("arrowdown") || heldPointers.includes("down"),
         }, { width, height });
         jump.current = false;
         recordTrackedPlay(playerName, world.time - before);
@@ -246,7 +250,8 @@ export function WinterClimb({ onBack, playerName }) {
               cleared: previous.cleared.includes(number) ? previous.cleared : [...previous.cleared, number],
             }));
           }
-          changePhase("ended");
+          const lodge = world.status === "sheltered" && [3, 6].includes(world.level.number);
+          changePhase(lodge ? "lodge" : "ended");
           flushTrackedPlay(playerName);
           void recordGameFinished({ playerName });
         } else if (now - lastHud >= 85) {
@@ -277,6 +282,10 @@ export function WinterClimb({ onBack, playerName }) {
   };
   const endMove = (event) => { pointers.current.delete(event.pointerId); };
   const { level } = hud;
+  const speedy = level.boots === "speedy";
+  const controls = speedy ? "Jump twice. Hold ↓ with left, right or jump to boost. Turning cancels it."
+    : level.boots ? "Jump a second time in midair to reach higher shelves."
+    : `Platforms are solid. Drop your ${level.torchSeconds}s torch before you overheat.`;
   const torchTime = hud.torchTime > 0 ? `${(Math.ceil(hud.torchTime * 10) / 10).toFixed(1)}s` : "";
   const playing = phase === "playing";
   const ready = phase === "ready";
@@ -313,6 +322,7 @@ export function WinterClimb({ onBack, playerName }) {
 
   return (
     <main className="winter-screen">
+      {phase === "lodge" && <WinterLodge level={level.number} onLeave={() => start(next.number)} />}
       <header className="winter-header">
         <div className="winter-run-label" data-level={level.number}>
           <strong>Winter Climb</strong>
@@ -324,9 +334,19 @@ export function WinterClimb({ onBack, playerName }) {
 
       <div className="winter-stage">
         <canvas ref={canvasRef} className="winter-canvas" tabIndex={playing ? 0 : -1}
-          aria-label="Winter Climb platformer. Use A and D or the arrow keys to move, Space to jump, and E to drop your torch." />
-        {playing && hud.notice && <div className="winter-notice" role="status">{hud.notice}</div>}
-        {!playing && (
+          aria-label={`Winter Climb. A and D or the arrow keys to move, Space to jump, E to drop your torch. ${controls}`} />
+        {playing && level.boots && (
+          <div className="winter-gear" data-active={hud.boostTime > 0}>
+            <span aria-hidden="true">{hud.airJump ? "↑↑" : "·"}</span>
+            {hud.boostTime > 0 ? `2× · ${hud.boostTime.toFixed(1)}s` : speedy ? "Speedy boots" : "Spring boots"}
+          </div>
+        )}
+        {playing && (hud.notice || hud.stunTime > 0) && (
+          <div className="winter-notice" role="status">
+            {hud.stunTime > 0 ? `${hud.notice} · Stuck ${hud.stunTime.toFixed(1)}s` : hud.notice}
+          </div>
+        )}
+        {!playing && phase !== "lodge" && (
           <div className="winter-overlay">
             <section ref={dialogRef} className="winter-dialog" data-phase={phase}
               role="dialog" aria-modal="true" aria-labelledby="winter-title">
@@ -336,9 +356,9 @@ export function WinterClimb({ onBack, playerName }) {
                 </div>
                 <h1 id="winter-title">{title}</h1>
                 <p>{description}</p>
-                {ready && (
+                {(ready || (paused && level.boots)) && (
                   <p className="winter-instructions">
-                    Platforms are solid. Drop your {level.torchSeconds}s torch before you overheat.
+                    {controls}
                   </p>
                 )}
               </div>
@@ -365,9 +385,10 @@ export function WinterClimb({ onBack, playerName }) {
       </div>
 
       <footer className="winter-footer">
-        <p className="winter-keys">A / D or ← / → to move · Space to jump · E to drop torch · Esc to pause</p>
+        <p className="winter-keys">A / D or ← / → to move · Space to {level.boots ? "double jump" : "jump"}
+          {speedy && " · ↓ + move or jump to boost"} · E to drop torch · Esc to pause</p>
         {playing && (
-          <div className="winter-controls" aria-label="Touch controls">
+          <div className="winter-controls" aria-label="Touch controls" data-speedy={speedy}>
             <div className="winter-movement">
               {[["left", "←"], ["right", "→"]].map(([direction, icon]) => (
                 <button key={direction} type="button" className="winter-button"
@@ -383,8 +404,21 @@ export function WinterClimb({ onBack, playerName }) {
                 aria-label="Drop torch">
                 {torchTime ? `Drop · ${torchTime}` : "No torch"}
               </button>
+              {speedy && (
+                <button type="button" className="winter-button winter-boost" aria-label="Boost with movement or jump"
+                  data-active={hud.boostTime > 0}
+                  onPointerDown={event => beginMove("down", event)}
+                  onPointerUp={endMove} onPointerCancel={endMove} onLostPointerCapture={endMove}>
+                  ↓ Boost
+                </button>
+              )}
               <button type="button" className="winter-button winter-primary winter-jump"
-                onPointerDown={(event) => { if (event.button === 0) jump.current = true; }}
+                onPointerDown={event => {
+                  if (event.button !== 0) return;
+                  beginMove("jump", event);
+                  jump.current = true;
+                }}
+                onPointerUp={endMove} onPointerCancel={endMove} onLostPointerCapture={endMove}
                 onClick={(event) => { if (event.detail === 0) jump.current = true; }}>
                 Jump
               </button>

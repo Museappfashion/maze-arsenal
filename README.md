@@ -4,6 +4,16 @@ This folder contains the full game, including game source, APIs, music, database
 
 The Cube uses only walking ramps, with randomized positions, directions, and climbs of 1–10 stories. Walk onto a slope to climb or descend. The interactive 3D minimap remains available with M.
 
+## Winter Climb
+
+Choose **Winter Climb** on the level menu. Move with A/D or ←/→, jump with Space, W or ↑, drop a torch with E, and pause with Esc. Phones and tablets have on-screen controls.
+
+- After level 3, the lodge keeper gives you spring-loaded boots. Jump again near the top of your first leap to clear the higher ledges on levels 4–10.
+- After level 6, speedy boots keep the double jump. Press ↓ (Boost on touchscreens) together with a direction or jump for two seconds of double speed. Turning around cancels the boost. Release ↓ before starting another one.
+- On levels 7–10, shelter under a ledge or move out of the falling snow. An avalanche costs 35 heat, puts out your torch and stops you moving for two seconds.
+
+Selecting a level directly equips its boots. Clearing a level saves your progress locally for that player. Run `node --test scripts/tests/winter-climb.test.mjs` to check the controls, hazards and generated routes.
+
 ## Folder structure
 
 ```text

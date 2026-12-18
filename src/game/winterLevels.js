@@ -13,11 +13,11 @@ export const WINTER_LEVELS = [
     steps: 56, torchSeconds: 2.0, gustSeconds: 2, shotInterval: 1.92, crackSeconds: 2.6,
   },
   {
-    name: "Broken Pass", hint: "Short ledges alternate with wider gaps. Jump from the edge.",
+    name: "Broken Pass", hint: "Spring-loaded boots! Jump again near the top of your leap to reach the high ledges.",
     steps: 61, torchSeconds: 2.0, gustSeconds: 2.1, shotInterval: 1.92, crackSeconds: 2.5, scattered: true,
   },
   {
-    name: "Twin Peaks", hint: "Keep moving between the scattered ice shelves.",
+    name: "Twin Peaks", hint: "Use your second jump to cross the gaps between ice shelves.",
     steps: 61, torchSeconds: 2.0, gustSeconds: 2.1, shotInterval: 1.92, crackSeconds: 2.5, scattered: true, volleys: true,
   },
   {
@@ -25,7 +25,7 @@ export const WINTER_LEVELS = [
     steps: 66, torchSeconds: 2.0, gustSeconds: 2.65, shotInterval: 1.88, crackSeconds: 2.3, scattered: true, volleys: true,
   },
   {
-    name: "Thin Ice", hint: "Purple ice now breaks in under two seconds. Look for solid blue ice.",
+    name: "Thin Ice", hint: "Race the avalanches. Boost across open gaps or take cover under ice.",
     steps: 66, torchSeconds: 1.6, gustSeconds: 2.65, shotInterval: 1.84, crackSeconds: 1.8, scattered: true, volleys: true,
   },
   {
@@ -40,4 +40,9 @@ export const WINTER_LEVELS = [
     name: "Whiteout Summit", hint: "Cross the highest ice field and reach the last shelter.",
     steps: 81, torchSeconds: 1.2, gustSeconds: 3, shotInterval: 1.6, crackSeconds: 1.6, scattered: true, volleys: true, windChill: 2,
   },
-].map((level, index) => ({ number: index + 1, ...level }));
+].map((level, index) => ({
+  number: index + 1,
+  // Direct level selection and retries need the same gear as a continuous climb.
+  boots: index >= 6 ? "speedy" : index >= 3 ? "spring" : null,
+  ...level,
+}));

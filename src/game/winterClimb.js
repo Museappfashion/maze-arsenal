@@ -1,6 +1,7 @@
 import { clamp } from "../utils/math.js";
 import { WINTER_LEVELS } from "./winterLevels.js";
 import { createWinterTerrain } from "./winterTerrain.js";
+import { nextAvalanche, updateAvalanche } from "./winterAvalanche.js";
 
 const PLAYER_WIDTH = 28;
 const PLAYER_HEIGHT = 38;
@@ -8,7 +9,7 @@ const GRAVITY = 1140;
 const JUMP_SPEED = 506;
 const RUN_SPEED = 225;
 const COOLING_PER_SECOND = 3.6;
-const TORCH_HEAT_PER_SECOND = 16;
+const TORCH_HEAT_PER_SECOND = 14;
 const BALL_RADIUS = 11;
 const SNOWBALL_CHILL = 20;
 const COUNTER_DRIFT_DISTANCE = 40;
@@ -32,6 +33,11 @@ export function createWinterClimb(random = Math.random, levelNumber = 1) {
     torchTime: 0,
     jumpBuffer: 0,
     coyoteTime: 0,
+    airJump: Boolean(level.boots),
+    boostUntil: 0,
+    boostDirection: 0,
+    boostUsed: false,
+    stunUntil: 0,
     notice: "",
     noticeUntil: 0,
     hitUntil: 0,
@@ -40,6 +46,8 @@ export function createWinterClimb(random = Math.random, levelNumber = 1) {
     snowDrift: 0,
     shot: { at: level.shotInterval + 0.4, followup: false },
     balls: [],
+    avalancheAt: level.boots === "speedy" ? nextAvalanche(0, random) : Infinity,
+    avalanche: null,
     highPoint: terrain.startY,
   };
 }
@@ -47,7 +55,7 @@ export function createWinterClimb(random = Math.random, levelNumber = 1) {
 // The renderer and the snowball launcher must agree on the current view,
 // including when the player rotates a phone between throws.
 export function winterCamera(world, { width = 800, height = 500 } = {}) {
-  const scale = Math.min(width / 475, height / 280, 1.25) || 1;
+  const scale = Math.min(width / 475, height / (world.level.boots ? 365 : 280), 1.25) || 1;
   const viewWidth = width / scale;
   const viewHeight = height / scale;
   return {
@@ -92,21 +100,50 @@ export function dropWinterTorch(world) {
   return true;
 }
 
+function updateBoost(world, input, direction) {
+  if (world.level.boots !== "speedy") return false;
+  if (!input.down) world.boostUsed = false;
+  const reversed = world.boostDirection * direction < 0;
+  if (world.boostUntil > 0 && (world.time + 1e-8 >= world.boostUntil || reversed)) {
+    world.boostUntil = 0;
+    world.player.vx = clamp(world.player.vx, -RUN_SPEED, RUN_SPEED);
+    if (reversed) {
+      world.boostUsed = Boolean(input.down);
+      return false;
+    }
+  }
+  // One activation per Down press, with either order of the two inputs.
+  if (input.down && !world.boostUsed && (direction || input.jump || input.jumpHeld)) {
+    world.boostUsed = true;
+    if (!world.boostUntil) {
+      world.boostDirection = direction || Math.sign(world.player.vx);
+      world.boostUntil = world.time + 2;
+      world.player.vx = world.player.vx * direction < 0 ? 0 : world.player.vx * 2;
+    }
+  }
+  // A jump straight up leaves the first horizontal direction open.
+  if (world.boostUntil && !world.boostDirection) world.boostDirection = direction;
+  return world.boostUntil > 0;
+}
+
 function movePlayer(world, dt, input, wind) {
   const { player } = world;
   const direction = Number(Boolean(input.right)) - Number(Boolean(input.left));
-  let targetSpeed = direction * RUN_SPEED;
+  const multiplier = updateBoost(world, input, direction) ? 2 : 1;
+  let targetSpeed = direction * RUN_SPEED * multiplier;
   if (wind) {
-    // Even a full counter-steer leaves a small downwind drift.
+    // Only a boost can overcome the downwind drift at full counter-steer.
     const drift = COUNTER_DRIFT_DISTANCE / world.level.gustSeconds;
-    const speed = direction === -wind ? drift : direction === wind ? RUN_SPEED + 65 : 100;
+    const speed = direction === -wind ? drift - RUN_SPEED * (multiplier - 1)
+      : direction === wind ? RUN_SPEED * multiplier + 65 : 100;
     targetSpeed = wind * speed;
-    player.vx = wind * Math.max(drift, wind * player.vx);
+    if (multiplier === 1) player.vx = wind * Math.max(drift, wind * player.vx);
   }
   // Ice carries momentum on release. Steering against it brakes more quickly.
   const traction = direction ? ICE_TRACTION : ICE_DRAG;
-  const acceleration = !player.grounded ? 1300 : wind ? 1850 : traction;
+  const acceleration = (!player.grounded ? 1300 : wind ? 1850 : traction) * multiplier;
   player.vx += clamp(targetSpeed - player.vx, -acceleration * dt, acceleration * dt);
+  if (world.boostUntil && world.boostDirection * player.vx < 0) world.boostUntil = 0;
   if (direction) player.facing = direction;
 
   world.jumpBuffer = input.jump ? 0.14 : Math.max(0, world.jumpBuffer - dt);
@@ -115,6 +152,10 @@ function movePlayer(world, dt, input, wind) {
     player.vy = -JUMP_SPEED;
     world.jumpBuffer = 0;
     world.coyoteTime = 0;
+  } else if (input.jump && world.airJump) {
+    player.vy = -JUMP_SPEED;
+    world.airJump = false;
+    world.jumpBuffer = 0;
   }
 
   // Resolve each axis against the full slab. Sliding up an outside edge is
@@ -144,6 +185,7 @@ function movePlayer(world, dt, input, wind) {
       y = ledge.y;
       player.vy = 0;
       player.grounded = true;
+      world.airJump = Boolean(world.level.boots);
     } else if (oldY - player.height >= bottom && y - player.height <= bottom) {
       y = bottom + player.height;
       player.vy = 0;
@@ -163,7 +205,7 @@ function updateTemperature(world, dt, wind) {
   if (world.torchTime < 1e-8) world.torchTime = 0;
   if (wasLit && !world.torchTime) showNotice(world, "Torch burned out");
 
-  if (world.torchTime === 0) {
+  if (world.torchTime === 0 && world.time + 1e-8 >= world.stunUntil) {
     const torch = world.torches.find(item => !item.collected &&
       Math.abs(item.x - player.x) <= 23 && Math.abs(item.y - player.y) <= 15);
     if (torch) {
@@ -208,11 +250,14 @@ function launchSnowball(world, viewport) {
   const offset = player.x - camera.x;
   const fromLeft = offset >= 165 && (camera.width - offset < 165 || random() < 0.5);
   const x = fromLeft ? camera.x - 36 : camera.x + camera.width + 36;
-  const y = player.y - player.height;
+  // Vary the release height independently of the side and flight time.
+  // Low throws rise through the gaps, high throws drop down across them.
+  const y = player.y - player.height + (random() - 0.6) * Math.min(295, camera.height * 0.59);
   // Lead a moving climber at release, then leave the trajectory ballistic.
   const flight = clamp(Math.abs(player.x - x) / 445, 0.67, 1.38) * (0.94 + random() * 0.12);
   const lead = flight * 0.94;
-  const targetX = clamp(player.x + player.vx * lead, 0, world.width);
+  const targetX = clamp(player.x + player.vx * lead, Math.max(0, camera.x + 12),
+    Math.min(world.width, camera.x + camera.width - 12));
   const targetY = player.y - player.height * 0.78 + clamp(player.vy * 0.12, -32, 23);
   // Cap the arc on wide screens so it keeps the same clearance under overhead ice.
   const gravity = Math.min(350, 240 / (flight * flight));
@@ -229,7 +274,6 @@ function launchSnowball(world, viewport) {
 function updateSnowballs(world, dt) {
   const { player } = world;
   world.balls = world.balls.filter(ball => {
-    const oldY = ball.y;
     ball.life -= dt;
     ball.vy += ball.gravity * dt;
     ball.x += ball.vx * dt;
@@ -247,9 +291,10 @@ function updateSnowballs(world, dt) {
       return false;
     }
 
-    return !world.ledges.some(ledge => ledge.strength > 0 &&
-      ball.x >= ledge.x && ball.x <= ledge.x + ledge.width &&
-      oldY + BALL_RADIUS <= ledge.y && ball.y + BALL_RADIUS >= ledge.y);
+    // Slabs also intercept low rising shots and glancing side impacts.
+    return !world.ledges.some(p => p.strength > 0 &&
+      ball.y + BALL_RADIUS >= p.y && ball.y - BALL_RADIUS <= p.y + p.depth &&
+      ball.x + BALL_RADIUS >= p.x && ball.x - BALL_RADIUS <= p.x + p.width);
   });
 }
 
@@ -258,12 +303,16 @@ export function stepWinterClimb(world, dt, input = {}, viewport) {
   // Bound a stalled frame so physics never jumps through a ledge.
   const seconds = Math.min(dt, 1 / 30);
   world.time += seconds;
-  const wind = updateWind(world, seconds, input.jump || world.jumpBuffer > 0);
-  movePlayer(world, seconds, input, wind);
+  const stunned = world.time + 1e-8 < world.stunUntil;
+  const wind = updateWind(world, seconds, !stunned && (input.jump || world.jumpBuffer > 0));
+  movePlayer(world, seconds, stunned ? {} : input, stunned ? 0 : wind);
   updateTemperature(world, seconds, wind);
   meltIce(world, seconds);
   updateSnowballs(world, seconds);
   launchSnowball(world, viewport);
+  if (world.avalanche || world.time >= world.avalancheAt) {
+    updateAvalanche(world, seconds, winterCamera(world, viewport));
+  }
 
   world.temperature = clamp(world.temperature, 0, 100);
   if (world.temperature === 0) world.status = "frozen";
@@ -279,6 +328,9 @@ export function readWinterClimb(world) {
     time: world.time,
     temperature: Math.round(world.temperature),
     torchTime: world.torchTime,
+    airJump: world.airJump,
+    boostTime: Math.max(0, world.boostUntil - world.time),
+    stunTime: Math.max(0, world.stunUntil - world.time),
     status: world.status,
     progress: clamp((world.startY - world.highPoint) / (world.startY - world.shelter.y), 0, 1),
     gustDirection: world.gust.active ? world.gust.direction : 0,

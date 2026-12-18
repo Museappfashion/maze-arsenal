@@ -1,0 +1,181 @@
+.winter-lodge {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #1b1420;
+  color: #ffebc9;
+  isolation: isolate;
+}
+
+.lodge-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lodge-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.lodge-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 53%, transparent 44%, #160e1e59 92%, #120e1f9c);
+  box-shadow: inset 0 -12px 30px #160f1933;
+  pointer-events: none;
+}
+
+.lodge-location,
+.lodge-skip {
+  position: absolute;
+  z-index: 1;
+  top: max(10px, env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 14px;
+  border: 1px solid #f9c97954;
+  border-radius: 9px;
+  background: #231720de;
+  color: #f7d39f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.lodge-location {
+  left: max(12px, env(safe-area-inset-left));
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-size: 11px;
+}
+
+.lodge-skip {
+  right: max(12px, env(safe-area-inset-right));
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.lodge-panel {
+  position: relative;
+  padding: clamp(15px, 3vh, 34px) max(5vw, env(safe-area-inset-right)) max(22px, 3vh, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left));
+  background: linear-gradient(110deg, #2d1b22, #211824 65%, #181423);
+  border-top: 3px solid #b87a45;
+  box-shadow: 0 -6px 30px #1b101b80;
+}
+
+.lodge-dialogue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(18px, 5vw, 70px);
+  max-width: 1000px;
+  margin: auto;
+}
+
+.lodge-line { flex: 1; }
+.lodge-speaker { display: flex; align-items: center; gap: 18px; }
+.lodge-speaker strong {
+  font-size: clamp(13px, 1.5vw, 17px);
+  font-weight: 850;
+  letter-spacing: .09em;
+  color: #ffc575;
+  text-transform: uppercase;
+}
+
+.lodge-line p {
+  margin: 7px 0 0;
+  min-height: 2.8em;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(18px, 2.2vw, 25px);
+  line-height: 1.34;
+  color: #fff3dc;
+}
+
+.lodge-steps { display: flex; gap: 7px; }
+.lodge-steps i {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: #845541;
+}
+
+.lodge-steps [data-current="true"] { background: #ffd481; }
+
+.lodge-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  min-width: 148px;
+  min-height: 48px;
+  padding-inline: 18px;
+  border: 1px solid #ffe0a3;
+  border-radius: 10px;
+  box-shadow: inset 0 -3px #d49751;
+  background: #f8c374;
+  color: #35202a;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.lodge-next span { font-size: 24px; line-height: 1; }
+.lodge-next:hover { background: #ffda9e; }
+.lodge-skip:hover { background: #442834; }
+.lodge-skip:focus-visible,
+.lodge-next:focus-visible { outline: 2px solid #ffedcc; outline-offset: 3px; }
+
+.lodge-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #000;
+  animation: cabin-blackout 1.2s ease-in-out both;
+}
+
+@keyframes cabin-blackout {
+  0%, 100% { opacity: 0; }
+  37%, 60% { opacity: 1; }
+}
+
+.lodge-breathe, .lodge-talk, .lodge-fire, .lodge-glow { transform-box: fill-box; transform-origin: center bottom; }
+.lodge-breathe { animation: cabin-breathe 2.6s ease-in-out infinite alternate; }
+.lodge-elder { animation-delay: -1.7s; }
+.lodge-talk { animation: cabin-speech .28s ease-in-out alternate 9; }
+.lodge-fire { animation: cabin-flicker .42s ease-in-out infinite alternate; }
+.lodge-glow { animation: cabin-glow 1.3s ease-in-out infinite alternate; }
+.lodge-snow { animation: cabin-snow 3s linear infinite; }
+.lodge-steam { animation: cabin-steam 2.5s ease-out infinite; }
+@keyframes cabin-breathe { to { transform: scaleY(1.019); } }
+@keyframes cabin-speech { to { transform: scaleY(1.8) translateY(1px); } }
+@keyframes cabin-flicker { to { transform: scale(.94, .79) skewX(6deg); } }
+@keyframes cabin-glow { to { opacity: .75; } }
+@keyframes cabin-snow { to { transform: translate(5px, 40px); } }
+@keyframes cabin-steam { from { opacity: 0; } 35% { opacity: .8; } to { opacity: 0; transform: translate(-6px, -22px); } }
+
+@media (max-width: 590px) and (orientation: portrait) {
+  .lodge-dialogue { flex-direction: column; align-items: stretch; gap: 13px; }
+  .lodge-line p { min-height: 4em; font-size: 17px; }
+  .lodge-panel { padding-block: 15px max(16px, env(safe-area-inset-bottom)); }
+  .lodge-next { min-height: 44px; }
+}
+
+@media (max-height: 445px) {
+  .lodge-panel { padding-block: 9px max(9px, env(safe-area-inset-bottom)); }
+  .lodge-line p { font-size: 15px; margin-top: 3px; line-height: 1.24; min-height: 2.5em; }
+  .lodge-speaker strong { font-size: 11px; }
+  .lodge-next { min-width: 118px; min-height: 44px; gap: 7px; padding-inline: 10px; font-size: 13px; }
+  .lodge-location { font-size: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lodge-art * { animation: none; }
+}

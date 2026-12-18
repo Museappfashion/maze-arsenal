@@ -53,7 +53,7 @@ test("the first torch warms for 2.4 seconds and can be dropped early", () => {
   assert.ok(world.torchTime > 0 && world.torchTime < 0.02);
   advance(world, FRAME);
   assert.equal(world.torchTime, 0);
-  assert.ok(world.temperature > 55 && world.temperature < 56);
+  assert.ok(Math.abs(world.temperature - (26 + 2.4 * 14 - world.time * 3.6)) < 1e-6);
   assert.match(readWinterClimb(world).notice, /burned out/);
 
   world.torchTime = 2;
@@ -102,7 +102,9 @@ test("snowballs launch offscreen without a warning from either side after rotati
   for (const viewport of [portrait, { width: 667, height: 204 }, { width: 1920, height: 960 }]) {
     for (const side of [-1, 1]) {
       const world = climb();
-      world.random = () => side < 0 ? 0.1 : 0.9;
+      // Clear the flight path for this hit check. Angled throws can hit intervening ice.
+      world.ledges = [world.ledges[0]];
+      world.random = () => side < 0 ? 0.4 : 0.6;
       advance(world, world.shot.at - 0.35, {}, portrait);
       assert.equal(world.shot.side, undefined);
       assert.equal(readWinterClimb(world).notice, "");
@@ -330,9 +332,11 @@ function gap(a, b) {
   return Math.max(a.x - b.x - b.width, b.x - a.x - a.width);
 }
 
-function canReach(from, to) {
+function canReach(from, to, level) {
   const rise = from.y - to.y;
-  return rise > 0 && rise <= 94 && gap(from, to) >= 36 && gap(from, to) <= 84;
+  const space = gap(from, to);
+  if (level.boots) return rise > 112 && rise <= 155 && space >= 66 && space <= 120;
+  return rise > 0 && rise <= 94 && space >= 36 && space <= 84;
 }
 
 test("every mountain and playable ascent is at least five times as tall, with ice under every landing", () => {
@@ -357,7 +361,7 @@ test("sparser alternate ledges and torch pickups leave the main ascent intact", 
       torchCount += torches.length;
       let previous = 0;
       for (let i = 1; i <= level.steps; i++) {
-        assert.ok(canReach(ledges[i - 1], ledges[i]));
+        assert.ok(canReach(ledges[i - 1], ledges[i], level));
         if (torches.some(torch => torch.ledge === ledges[i])) previous = i;
         assert.ok(i - previous <= (level.number >= 7 ? 3 : 4));
       }
@@ -373,15 +377,15 @@ test("random routes have clear takeoffs, alternate paths, and no isolated platfo
     for (const key of ["x", "y", "width"]) {
       assert.ok(new Set(runs.map(w => w.ledges[1][key])).size > 5);
     }
-    for (const { ledges, torches, startY, shelter, width } of runs) {
+    for (const { ledges, torches, startY, shelter, width, level } of runs) {
       const base = ledges.find(p => p.y === startY);
-      const choices = ledges.filter(p => canReach(base, p));
+      const choices = ledges.filter(p => canReach(base, p, level));
       assert.ok(choices.some(p => p.x < base.x) && choices.some(p => p.x > base.x + base.width));
       for (const p of ledges) {
         assert.ok(p.x >= 0 && p.x + p.width <= width);
-        assert.ok(p === base || ledges.some(q => canReach(q, p)));
-        assert.ok(p.y === shelter.y || ledges.some(q => canReach(p, q)));
-        assert.ok(ledges.every(q => p === q || Math.abs(p.y - q.y) >= 168 || gap(p, q) >= 36));
+        assert.ok(p === base || ledges.some(q => canReach(q, p, level)));
+        assert.ok(p.y === shelter.y || ledges.some(q => canReach(p, q, level)));
+        assert.ok(ledges.every(q => p === q || Math.abs(p.y - q.y) >= (level.boots ? 280 : 168) || gap(p, q) >= (level.boots ? 66 : 36)));
       }
       for (const t of torches) assert.ok(ledges.some(p => p.y === t.y && t.x > p.x && t.x < p.x + p.width));
     }
@@ -391,21 +395,23 @@ test("random routes have clear takeoffs, alternate paths, and no isolated platfo
 // React to visible shots and active gusts only, using ordinary movement inputs.
 function climbWithControls(world, fps) {
   const player = world.player;
+  const speedy = world.level.boots === "speedy";
   const center = p => p.x + p.width / 2;
   function steer(x, jump = false) {
-    if (world.temperature > 76) dropWinterTorch(world);
+    if (world.temperature > (speedy ? 91 : 76)) dropWinterTorch(world);
     const stop = player.x + player.vx * Math.abs(player.vx) / (player.grounded ? 2500 : 2600);
-    stepWinterClimb(world, 1 / fps, { left: stop > x + 2, right: stop < x - 2, jump });
+    stepWinterClimb(world, 1 / fps, { left: stop > x + 2, right: stop < x - 2, jump, down: speedy && jump && !player.grounded });
   }
   let current = world.ledges[0];
   while (current.y !== world.shelter.y && world.status === "playing") {
-    const next = world.ledges.find(p => canReach(current, p));
+    const next = world.ledges.find(p => canReach(current, p, world.level));
     const x = center(next);
-    const approach = x - Math.sign(x - center(current)) * 90;
+    const approach = x - Math.sign(x - center(current)) * (world.level.boots ? 202 : 90);
     const takeoff = Math.max(current.x + 14, Math.min(current.x + current.width - 14, approach));
     for (let i = 0; i < fps * 6 && world.status === "playing"; i++) {
-      const { gustActive, gustDirection } = readWinterClimb(world);
-      if (gustActive) {
+      const { gustActive, gustDirection, stunTime } = readWinterClimb(world);
+      if (stunTime > 0) steer(player.x);
+      else if (gustActive) {
         const incoming = world.balls.some(ball => {
           const eta = (player.x - ball.x) / (ball.vx - player.vx);
           if (eta < 0.2 || eta > 0.38) return false;
@@ -414,13 +420,26 @@ function climbWithControls(world, fps) {
         });
         steer(player.x - 100 * gustDirection, incoming && player.grounded);
       } else if (!player.grounded) steer(center(current));
-      else if (world.temperature < 68 && !world.torchTime &&
+      else if (world.avalanche && world.avalanche.y < player.y && !world.avalanche.hit) {
+        // Wait out the falling front under cover or sprint to an open landing.
+        const { spans, y } = world.avalanche;
+        const covered = px => spans.some(s => s.left < px + 18 && s.right > px - 18);
+        const spots = [player.x, center(current), current.x + 12, current.x + current.width - 12];
+        const safe = spots.find(px => !covered(px) || world.ledges.some(p => p.strength &&
+          p.x + 14 <= px && p.x + p.width - 14 >= px && p.y > y && p.y < player.y));
+        if (safe != null) steer(safe);
+        else if (!covered(x)) break;
+        else steer(center(current));
+      }
+      else if (world.temperature < (speedy ? 84 : 68) && !world.torchTime &&
           world.torches.some(t => t.ledge === current && !t.collected)) steer(center(current));
-      else if (Math.abs(player.x - takeoff) > 6) steer(takeoff);
+      else if (!speedy && Math.abs(player.x - takeoff) > 6) steer(takeoff);
       else break;
     }
     steer(x, true);
-    for (let i = 0; i < fps && !player.grounded && world.status === "playing"; i++) steer(x);
+    for (let i = 0; i < fps * 1.5 && !player.grounded && world.status === "playing"; i++) {
+      steer(x, world.airJump && player.vy >= (speedy ? -220 : -114));
+    }
     if (player.y !== next.y) return false;
     current = next;
   }
@@ -434,6 +453,7 @@ test("solid-platform layouts support a full climb at 30 and 60 fps on every leve
       for (let seed = 1; seed <= 20; seed++) {
         const world = climb(seed, number);
         world.gust.at = Infinity;
+        world.avalancheAt = Infinity;
         world.shot.at = Infinity;
         assert.ok(climbWithControls(world, fps), `level ${number}, seed ${seed}, ${fps} fps`);
       }
@@ -449,4 +469,161 @@ test("every shelter can be reached with all weather and ice hazards enabled", ()
       if (number === 1) assert.ok(attempts.every(Boolean), "the introduction is forgiving");
     }
   }
+});
+
+test("throws vary in height and angle on both sides and solid ice can shield the player", () => {
+  for (const side of [0.1, 0.9]) {
+    const shots = [0.02, 0.6, 0.97].map(height => {
+      const world = climb(2, 7);
+      const rolls = [side, height];
+      world.random = () => rolls.shift() ?? 0.5;
+      world.shot.at = 0;
+      stepWinterClimb(world, FRAME);
+      const [shot] = world.balls;
+      assert.equal(Math.sign(shot.vx), side < 0.5 ? 1 : -1);
+      return { y: shot.y - world.player.y, slope: shot.vy / Math.abs(shot.vx) };
+    });
+    assert.ok(shots[0].y < -120 && shots[2].y > 0);
+    assert.ok(shots[0].slope > 0 && shots[2].slope < 0);
+    assert.equal(new Set(shots.map(s => s.slope)).size, 3);
+  }
+
+  const world = climb();
+  world.balls.push({ x: world.player.x, y: world.player.y + 30, vx: 0, vy: -350, gravity: 200, life: 1 });
+  advance(world, 0.25);
+  assert.equal(world.balls.length, 0);
+  assert.equal(world.hitUntil, 0);
+});
+
+test("levels 4–10 grant exactly one midair jump, refreshed on landing", () => {
+  for (const { number } of WINTER_LEVELS) {
+    const world = climb(9, number);
+    assert.equal(world.level.boots, number <= 3 ? null : number <= 6 ? "spring" : "speedy");
+    stepWinterClimb(world, FRAME, { jump: true });
+    advance(world, 0.4);
+    assert.ok(world.startY - world.player.y < 113);
+    stepWinterClimb(world, FRAME, { jump: true });
+    assert.equal(world.airJump, false);
+    assert.equal(world.player.vy < -450, number >= 4);
+    advance(world, 0.22);
+    assert.equal(world.startY - world.player.y > 155, number >= 4);
+    const vy = world.player.vy;
+    stepWinterClimb(world, FRAME, { jump: true });
+    assert.ok(world.player.vy > vy, "a third press cannot launch another jump");
+    advance(world, 1.0);
+    assert.equal(world.player.grounded, true);
+    assert.equal(world.airJump, number >= 4);
+  }
+});
+
+function practiceSlope(level = 7) {
+  const world = climb(8, level);
+  world.shot.at = Infinity;
+  world.gust.at = Infinity;
+  world.torches = [];
+  world.ledges = [{ ...world.ledges[0], x: 0, width: world.width }];
+  world.player.x = 90;
+  return world;
+}
+
+test("speedy boots require Down plus another input, double speed for two seconds and require a fresh press", () => {
+  const early = practiceSlope(6);
+  advance(early, 0.3, { down: true, right: true });
+  assert.equal(early.player.vx, 225);
+  assert.equal(early.boostUntil, 0);
+
+  const world = practiceSlope();
+  advance(world, 0.4, { down: true });
+  assert.equal(world.boostUntil, 0);
+  assert.equal(world.player.x, 90);
+  const held = { right: true, down: true };
+  stepWinterClimb(world, FRAME, held);
+  assert.ok(Math.abs(readWinterClimb(world).boostTime - 2) < 1e-8);
+  advance(world, 2 - FRAME, held);
+  assert.equal(world.player.vx, 450);
+  stepWinterClimb(world, FRAME, held);
+  assert.equal(world.player.vx, 225);
+  advance(world, 0.2, held);
+  assert.equal(readWinterClimb(world).boostTime, 0);
+  stepWinterClimb(world, FRAME, { right: true });
+  stepWinterClimb(world, FRAME, held);
+  assert.equal(world.player.vx, 450);
+  assert.ok(Math.abs(readWinterClimb(world).boostTime - 2) < 1e-8);
+});
+
+test("Down works with a jump in either order, and turning ends the burst immediately", () => {
+  for (const jumpFirst of [false, true]) {
+    const world = practiceSlope();
+    world.player.x = 620;
+    stepWinterClimb(world, FRAME, { jump: jumpFirst, down: !jumpFirst });
+    assert.equal(world.boostUntil, 0);
+    stepWinterClimb(world, FRAME, { down: true, jump: !jumpFirst, jumpHeld: jumpFirst });
+    assert.ok(world.boostUntil > 0);
+    advance(world, 0.25, { left: true, down: true });
+    assert.equal(world.player.vx, -450);
+    stepWinterClimb(world, FRAME, { right: true, down: true });
+    assert.equal(world.boostUntil, 0);
+    assert.ok(Math.abs(world.player.vx) <= 225);
+    advance(world, 0.4, { right: true, down: true });
+    assert.equal(world.player.vx, 225);
+  }
+});
+
+test("wide avalanches start on level 7, fall through gaps and leave deposits only on exposed ice", () => {
+  for (const { number } of WINTER_LEVELS) {
+    const world = climb(3, number);
+    assert.equal(Number.isFinite(world.avalancheAt), number >= 7);
+    if (number < 7) continue;
+    world.avalancheAt = 0;
+    stepWinterClimb(world, FRAME);
+    const camera = winterCamera(world);
+    const [{ left, right }] = world.avalanche.spans;
+    assert.ok(right - left >= camera.width * 0.4 - 1e-6);
+    assert.ok(world.avalanche.y <= camera.y);
+  }
+  const world = practiceSlope();
+  const { startY } = world;
+  const ledge = (x, rise, width) => ({ ...world.ledges[0], x, y: startY - rise, width });
+  const roof = ledge(52, 100, 76);
+  const floor = ledge(30, 0, 125);
+  world.ledges = [floor, roof];
+  world.avalanche = { y: startY - 101, speed: 190, spans: [{ left: 0, right: 240 }], hit: false };
+  stepWinterClimb(world, FRAME);
+  assert.deepEqual(roof.snow, [{ left: 52, right: 128 }]);
+  assert.deepEqual(world.avalanche.spans, [{ left: 0, right: 52 }, { left: 128, right: 240 }]);
+  advance(world, 0.55);
+  assert.equal(world.stunUntil, 0, "the overhang protects the climber");
+  assert.deepEqual(floor.snow, [{ left: 30, right: 52 }, { left: 128, right: 155 }]);
+  assert.deepEqual(world.avalanche.spans, [{ left: 0, right: 30 }, { left: 155, right: 240 }]);
+  advance(world, 1.5);
+  assert.equal(world.avalanche, null);
+  assert.ok(world.avalancheAt > world.time);
+  assert.deepEqual(roof.snow, [{ left: 52, right: 128 }], "settled snow stays in place");
+});
+
+test("an avalanche chills once, extinguishes the torch and locks steering, boost and jump for two seconds", () => {
+  const world = practiceSlope();
+  world.torchTime = 1;
+  world.temperature = 80;
+  world.avalanche = {
+    y: world.player.y - world.player.height - 1, speed: 240, spans: [{ left: 0, right: 320 }], hit: false,
+  };
+  stepWinterClimb(world, FRAME, { down: true, right: true });
+  assert.ok(Math.abs(world.temperature - (80 - 35 + FRAME * (14 - 3.6))) < 1e-6);
+  assert.equal(world.torchTime, 0);
+  assert.equal(world.boostUntil, 0);
+  assert.equal(readWinterClimb(world).stunTime, 2);
+  const { x, y } = world.player;
+  world.torches.push({ x, y, ledge: world.ledges[0] });
+  const input = { jump: true, left: true, down: true };
+  advance(world, 2 - FRAME, input);
+  assert.equal(world.player.x, x);
+  assert.equal(world.player.y, y);
+  assert.equal(world.torchTime, 0);
+  assert.equal(world.boostUntil, 0);
+  assert.ok(world.temperature > 37 && world.temperature < 39, "no repeat hit from the same snow");
+  stepWinterClimb(world, FRAME, input);
+  assert.ok(world.player.x < x && world.player.y < y);
+  assert.ok(world.boostUntil > 0);
+  assert.equal(world.torchTime, 1.6);
 });

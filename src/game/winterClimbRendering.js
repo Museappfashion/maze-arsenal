@@ -1,5 +1,5 @@
 import { clamp } from "../utils/math.js";
-import { snowballOrigin, winterCamera } from "./winterClimb.js";
+import { winterCamera } from "./winterClimb.js";
 
 // The climb goes from blue twilight through a violet sunset to polar night.
 // Each row gives the sky, horizon, distant ridge and snowcap colors.
@@ -235,25 +235,6 @@ function drawShelter(ctx, { x, y }) {
   ctx.fillRect(x - 38, y - 49, 14, 15);
 }
 
-function drawSnowballWarning(ctx, world, camera) {
-  const { side, at } = world.shot;
-  if (!side) return;
-  const { y } = snowballOrigin(world, camera);
-  // Face in from the same edge the shot will cross, at a readable size on phones.
-  const size = Math.max(1, 1 / camera.scale);
-  const x = camera.x + (side < 0 ? 0 : camera.width) - side * 21 * size;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(-side * size, size);
-  circle(ctx, 0, 0, 16 + 2 * Math.sin((at - world.time) * 16), "#ffb56a60");
-  circle(ctx, 0, 0, 14, "#ffc27d");
-  circle(ctx, 0, 0, 12, "#182f4a");
-  circle(ctx, -1, 0, 7, "#b2eefa");
-  circle(ctx, -3, -2, 3, "#ffffff");
-  shape(ctx, [[16, -7], [25, 0], [16, 7], [19, 0]], "#ffcf90");
-  ctx.restore();
-}
-
 function drawPlayer(ctx, world) {
   const { player, time, torchTime, hitUntil } = world;
   const stride = player.grounded ? Math.sin(time * 24) * Math.min(7, Math.abs(player.vx) / 24) : 5;
@@ -303,6 +284,5 @@ export function drawWinterClimb(ctx, world, width, height) {
     circle(ctx, ball.x - 3, ball.y - 3, 4, "#f1fcff");
   }
   drawPlayer(ctx, world);
-  drawSnowballWarning(ctx, world, camera);
   ctx.restore();
 }

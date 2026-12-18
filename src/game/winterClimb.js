@@ -8,11 +8,12 @@ const GRAVITY = 1140;
 const JUMP_SPEED = 506;
 const RUN_SPEED = 225;
 const COOLING_PER_SECOND = 3.6;
-const TORCH_HEAT_PER_SECOND = 13;
+const TORCH_HEAT_PER_SECOND = 16;
 const BALL_RADIUS = 11;
 const SNOWBALL_CHILL = 20;
 const COUNTER_DRIFT_DISTANCE = 40;
-const SHOT_WARNING = 0.75;
+const ICE_DRAG = 480;
+const ICE_TRACTION = 1250;
 
 function nextGust(time, random) {
   return { at: time + 5.5 + random() * 3.5, direction: random() < 0.5 ? -1 : 1, active: false };
@@ -37,14 +38,14 @@ export function createWinterClimb(random = Math.random, levelNumber = 1) {
     player: { x: terrain.startX, y: terrain.startY, vx: 0, vy: 0, width: PLAYER_WIDTH, height: PLAYER_HEIGHT, facing: 1, grounded: true },
     gust: nextGust(0, random),
     snowDrift: 0,
-    shot: { at: level.shotInterval + 0.4, side: 0, followup: false },
+    shot: { at: level.shotInterval + 0.4, followup: false },
     balls: [],
     highPoint: terrain.startY,
   };
 }
 
 // The renderer and the snowball launcher must agree on the current view,
-// including when the player rotates a phone during a warning.
+// including when the player rotates a phone between throws.
 export function winterCamera(world, { width = 800, height = 500 } = {}) {
   const scale = Math.min(width / 475, height / 280, 1.25) || 1;
   const viewWidth = width / scale;
@@ -102,7 +103,9 @@ function movePlayer(world, dt, input, wind) {
     targetSpeed = wind * speed;
     player.vx = wind * Math.max(drift, wind * player.vx);
   }
-  const acceleration = player.grounded ? 1850 : 1300;
+  // Ice carries momentum on release. Steering against it brakes more quickly.
+  const traction = direction ? ICE_TRACTION : ICE_DRAG;
+  const acceleration = !player.grounded ? 1300 : wind ? 1850 : traction;
   player.vx += clamp(targetSpeed - player.vx, -acceleration * dt, acceleration * dt);
   if (direction) player.facing = direction;
 
@@ -173,56 +176,44 @@ function updateTemperature(world, dt, wind) {
 
 function meltIce(world, dt) {
   const { player, temperature } = world;
+  if (!player.grounded) return;
   const warmth = clamp((temperature - 30) / 70, 0, 1);
   for (const ledge of world.ledges) {
     if (!ledge.ice || ledge.permanent || ledge.strength === 0) continue;
-    const onIce = player.grounded && player.y === ledge.y &&
-      player.x + player.width / 2 > ledge.x && player.x - player.width / 2 < ledge.x + ledge.width;
-    if (onIce && ledge.brittle && ledge.crackLeft == null) {
-      ledge.crackLeft = world.level.crackSeconds;
-      ledge.crackX = clamp(player.x - ledge.x, 10, ledge.width - 10);
-    }
-    // Once a fracture starts it keeps spreading even after the player jumps away.
-    if (ledge.crackLeft != null) {
+    if (player.y !== ledge.y || player.x + player.width / 2 <= ledge.x ||
+        player.x - player.width / 2 >= ledge.x + ledge.width) continue;
+    // Preserve existing fractures between visits. Both cracking and heat
+    // damage stop as soon as the player's feet leave the surface.
+    if (ledge.brittle) {
+      if (ledge.crackLeft == null) {
+        ledge.crackLeft = world.level.crackSeconds;
+        ledge.crackX = clamp(player.x - ledge.x, 10, ledge.width - 10);
+      }
       ledge.crackLeft = Math.max(0, ledge.crackLeft - dt);
       if (ledge.crackLeft < 1e-8) ledge.strength = 0;
     }
-    const verticalDistance = Math.abs(player.y - ledge.y);
-    if (verticalDistance <= 88 && player.x >= ledge.x - 52 && player.x <= ledge.x + ledge.width + 52) {
-      const heatTransfer = warmth * warmth * 0.68 * (1 - verticalDistance / 108);
-      ledge.strength = Math.max(0, ledge.strength - (heatTransfer + (onIce ? 0.07 : 0)) * dt);
-    }
+    ledge.strength = Math.max(0, ledge.strength - (warmth * warmth * 0.68 + 0.07) * dt);
     if (ledge.strength > 0) continue;
     world.torches = world.torches.filter(torch => torch.ledge !== ledge);
-    if (onIce) {
-      player.grounded = false;
-      world.coyoteTime = 0.1;
-      if (!ledge.brittle) showNotice(world, "The ice gave way");
-    }
+    player.grounded = false;
+    world.coyoteTime = 0.1;
+    if (!ledge.brittle) showNotice(world, "The ice gave way");
   }
-}
-
-export function snowballOrigin(world, camera) {
-  const x = world.shot.side < 0 ? camera.x - 36 : camera.x + camera.width + 36;
-  return { x, y: world.player.y - world.player.height };
 }
 
 function launchSnowball(world, viewport) {
   const { shot, time, player, random } = world;
-  if (time < shot.at - SHOT_WARNING) return;
-  const camera = winterCamera(world, viewport);
-  if (!shot.side) {
-    // Don't launch from the near edge when the player is against a world boundary.
-    const offset = player.x - camera.x;
-    shot.side = offset < 165 ? 1 : camera.width - offset < 165 ? -1 : random() < 0.5 ? -1 : 1;
-  }
   if (time < shot.at) return;
-  const { x, y } = snowballOrigin(world, camera);
+  const camera = winterCamera(world, viewport);
+  const offset = player.x - camera.x;
+  const fromLeft = offset >= 165 && (camera.width - offset < 165 || random() < 0.5);
+  const x = fromLeft ? camera.x - 36 : camera.x + camera.width + 36;
+  const y = player.y - player.height;
   // Lead a moving climber at release, then leave the trajectory ballistic.
   const flight = clamp(Math.abs(player.x - x) / 445, 0.67, 1.38) * (0.94 + random() * 0.12);
-  const lead = flight * 0.78;
+  const lead = flight * 0.94;
   const targetX = clamp(player.x + player.vx * lead, 0, world.width);
-  const targetY = player.y - player.height * 0.61 + clamp(player.vy * 0.09, -25, 18);
+  const targetY = player.y - player.height * 0.78 + clamp(player.vy * 0.12, -32, 23);
   // Cap the arc on wide screens so it keeps the same clearance under overhead ice.
   const gravity = Math.min(350, 240 / (flight * flight));
   world.balls.push({
@@ -231,8 +222,8 @@ function launchSnowball(world, viewport) {
     gravity, life: flight + 1.5,
   });
   const followup = Boolean(world.level.volleys && !shot.followup);
-  const delay = followup ? 1.1 : world.level.shotInterval + (random() - 0.5) * 0.6;
-  world.shot = { at: time + delay, side: 0, followup };
+  const delay = followup ? 0.9 : world.level.shotInterval + (random() - 0.5) * 0.6;
+  world.shot = { at: time + delay, followup };
 }
 
 function updateSnowballs(world, dt) {

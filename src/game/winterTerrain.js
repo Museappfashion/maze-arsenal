@@ -72,27 +72,28 @@ export function createWinterTerrain(random, level) {
     }
   }
 
-  // Each pass can connect branches added by the previous one.
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 1; i < level.steps; i++) {
-      for (const lower of rows[i - 1]) {
-        for (const upper of rows[i + 1]) addBranches(i, lower, upper);
-      }
-    }
+  // Preserve both opening jumps. Add occasional detours without stacking
+  // extra branches on top of each other or removing any required jump.
+  for (let i = 1; i < level.steps; i++) {
+    if (i === 1 || random() < 0.58) addBranches(i, rows[i - 1][0], rows[i + 1][0]);
   }
 
   const torches = [];
-  const torchSpacing = level.torchSeconds <= 2 ? 2 : 3;
+  const torchSpacing = level.number >= 7 ? 2 : 3;
+  // The shortest burns leave less room for a long gap between pickups.
+  const extraGapChance = level.torchSeconds <= 1.2 ? 0.15 : 0.5;
+  let nextTorch = 1;
   const crackSpacing = level.number >= 7 ? 3 : 4;
   for (let i = 1; i < level.steps; i++) {
     for (const [branch, ledge] of rows[i].entries()) {
       const brittle = !!level.crackSeconds && (i + branch) % crackSpacing === 2;
       ledge.brittle = brittle;
       ledge.permanent = !brittle && i !== 1 && (i + branch) % 3 === 0;
-      if ((i - 1) % torchSpacing === 0) {
+      if (i === nextTorch) {
         torches.push({ x: ledge.x + ledge.width / 2, y: ledge.y, ledge });
       }
     }
+    if (i === nextTorch) nextTorch += torchSpacing + (random() < extraGapChance ? 1 : 0);
   }
   return {
     width: WIDTH,

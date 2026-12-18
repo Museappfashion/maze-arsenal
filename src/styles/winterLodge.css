@@ -19,7 +19,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  image-rendering: pixelated;
 }
 
 .lodge-stage::after {
@@ -41,7 +41,7 @@
   min-height: 36px;
   padding-inline: 14px;
   border: 1px solid #f9c97954;
-  border-radius: 9px;
+  border-radius: 3px;
   background: #231720de;
   color: #f7d39f;
   font-family: inherit;
@@ -65,8 +65,8 @@
 .lodge-panel {
   position: relative;
   padding: clamp(15px, 3vh, 34px) max(5vw, env(safe-area-inset-right)) max(22px, 3vh, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left));
-  background: linear-gradient(110deg, #2d1b22, #211824 65%, #181423);
-  border-top: 3px solid #b87a45;
+  background: #161d31;
+  border-top: 3px solid #d49956;
   box-shadow: 0 -6px 30px #1b101b80;
 }
 
@@ -92,8 +92,8 @@
 .lodge-line p {
   margin: 7px 0 0;
   min-height: 2.8em;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(18px, 2.2vw, 25px);
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(16px, 1.65vw, 21px);
   line-height: 1.34;
   color: #fff3dc;
 }
@@ -117,7 +117,7 @@
   min-height: 48px;
   padding-inline: 18px;
   border: 1px solid #ffe0a3;
-  border-radius: 10px;
+  border-radius: 3px;
   box-shadow: inset 0 -3px #d49751;
   background: #f8c374;
   color: #35202a;
@@ -146,36 +146,17 @@
   37%, 60% { opacity: 1; }
 }
 
-.lodge-breathe, .lodge-talk, .lodge-fire, .lodge-glow { transform-box: fill-box; transform-origin: center bottom; }
-.lodge-breathe { animation: cabin-breathe 2.6s ease-in-out infinite alternate; }
-.lodge-elder { animation-delay: -1.7s; }
-.lodge-talk { animation: cabin-speech .28s ease-in-out alternate 9; }
-.lodge-fire { animation: cabin-flicker .42s ease-in-out infinite alternate; }
-.lodge-glow { animation: cabin-glow 1.3s ease-in-out infinite alternate; }
-.lodge-snow { animation: cabin-snow 3s linear infinite; }
-.lodge-steam { animation: cabin-steam 2.5s ease-out infinite; }
-@keyframes cabin-breathe { to { transform: scaleY(1.019); } }
-@keyframes cabin-speech { to { transform: scaleY(1.8) translateY(1px); } }
-@keyframes cabin-flicker { to { transform: scale(.94, .79) skewX(6deg); } }
-@keyframes cabin-glow { to { opacity: .75; } }
-@keyframes cabin-snow { to { transform: translate(5px, 40px); } }
-@keyframes cabin-steam { from { opacity: 0; } 35% { opacity: .8; } to { opacity: 0; transform: translate(-6px, -22px); } }
-
 @media (max-width: 590px) and (orientation: portrait) {
   .lodge-dialogue { flex-direction: column; align-items: stretch; gap: 13px; }
-  .lodge-line p { min-height: 4em; font-size: 17px; }
+  .lodge-line p { min-height: 5.4em; font-size: 15px; }
   .lodge-panel { padding-block: 15px max(16px, env(safe-area-inset-bottom)); }
   .lodge-next { min-height: 44px; }
 }
 
 @media (max-height: 445px) {
   .lodge-panel { padding-block: 9px max(9px, env(safe-area-inset-bottom)); }
-  .lodge-line p { font-size: 15px; margin-top: 3px; line-height: 1.24; min-height: 2.5em; }
+  .lodge-line p { font-size: 14px; margin-top: 3px; line-height: 1.24; min-height: 2.5em; }
   .lodge-speaker strong { font-size: 11px; }
   .lodge-next { min-width: 118px; min-height: 44px; gap: 7px; padding-inline: 10px; font-size: 13px; }
   .lodge-location { font-size: 10px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lodge-art * { animation: none; }
 }

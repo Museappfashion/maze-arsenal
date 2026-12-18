@@ -3,25 +3,29 @@ import { WinterLodgeArt } from "./WinterLodgeArt.jsx";
 import "../styles/winterLodge.css";
 
 const VISITS = {
+  1: {
+    name: "Mountain Base",
+    lines: [
+      { text: "I see you're climbing, I see you wish to climb this mountain." },
+      { climber: true, text: "Yes." },
+      { text: "Well, if you really want to, you should be aware that heat kills nearly as many as the cold does." },
+      { text: "Here. Take this ice water. Press C to use it. And it will immediately take ten hit points off your bar." },
+    ],
+  },
   3: {
     name: "Ember Ridge Lodge",
     lines: [
-      { text: "Come in and warm yourself by the fire. The mountain gets much harder to climb from here." },
-      { climber: true, text: "I saw those high ledges on the way in. How am I going to reach them?" },
-      { text: "You’ll need to upgrade your gear. I’ve got a pair of boots you can have. Let me fit them for you.", fit: true },
+      { text: "The mountain gets harder to scale from here. You’ll need to upgrade your equipment." },
+      { text: "I’d be willing to give you some new boots.", fit: true },
       { text: "That should do it. And now with the spring-loaded boots you'll be able to jump twice." },
-      { text: "When you’re near the top of your first jump, jump again. Those springs will carry you the rest of the way." },
     ],
   },
   6: {
     name: "Wind Gap Cabin",
     lines: [
       { text: "Fancy meeting you here." },
-      { climber: true, text: "You beat me up here? And you’ve already got supper cooking?" },
-      { text: "Aye, help yourself. The mountain gets even harder now. When an avalanche hits, you’ll need to get from one ledge to the next in a hurry." },
-      { text: "My speedy boots should do the trick. They’re yours, and I’ll keep the springs in them.", fit: true },
-      { text: "There. You can still jump twice. Hold ↓ with a direction or a jump to run at twice your speed for two seconds." },
-      { text: "Turn around and the boost ends. Watch the snow above you. Get clear of it or take cover under a ledge!" },
+      { text: "The mountain is even harder now. You’ll need a way to move quickly from one place to another.", fit: true },
+      { text: "My speedy boots should do the trick." },
     ],
   },
 };
@@ -32,7 +36,6 @@ export function WinterLodge({ level, onLeave }) {
   const [fading, setFading] = useState(false);
   const action = useRef(null);
   const line = lines[index];
-  const fitted = index > lines.findIndex(entry => entry.fit);
   const last = index === lines.length - 1;
 
   useEffect(() => {
@@ -65,7 +68,7 @@ export function WinterLodge({ level, onLeave }) {
         if (!event.repeat) advance();
       }}>
       <div className="lodge-stage">
-        <WinterLodgeArt upper={level === 6} fitted={fitted} speaking={line.climber ? "climber" : "old-man"} />
+        <WinterLodgeArt level={level} line={index} last={last} climberSpeaking={!!line.climber} />
         <span className="lodge-location">{name}</span>
         <button type="button" className="lodge-skip" onClick={() => !fading && onLeave()}>Skip</button>
       </div>
@@ -81,7 +84,7 @@ export function WinterLodge({ level, onLeave }) {
             <p>{line.text}</p>
           </div>
           <button type="button" ref={action} className="lodge-next" aria-disabled={fading} onClick={advance}>
-            {last ? "Leave lodge" : line.fit ? "Try them on" : "Continue"}
+            {last ? (level === 1 ? "Take water" : "Leave lodge") : line.fit && level === 3 ? "Try them on" : "Continue"}
             <span aria-hidden="true">›</span>
           </button>
         </div>

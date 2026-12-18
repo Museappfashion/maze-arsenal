@@ -1,4 +1,6 @@
-const CHILL = 35;
+import { endWinterBoost } from "./winterBoots.js";
+
+const CHILL = 20;
 const STUN = 2;
 
 export function nextAvalanche(time, random) {
@@ -41,7 +43,7 @@ function strike(world) {
   world.hitUntil = world.stunUntil;
   world.torchTime = 0;
   world.jumpBuffer = 0;
-  world.boostUntil = 0;
+  endWinterBoost(world);
   world.player.vx = 0;
   world.player.vy = Math.max(0, world.player.vy);
   world.notice = `Avalanche · −${CHILL} heat`;

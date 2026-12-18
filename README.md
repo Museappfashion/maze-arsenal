@@ -8,9 +8,11 @@ The Cube uses only walking ramps, with randomized positions, directions, and cli
 
 Choose **Winter Climb** on the level menu. Move with A/D or ←/→, jump with Space, W or ↑, drop a torch with E, and pause with Esc. Phones and tablets have on-screen controls.
 
+- At the start of level 1, the old man gives you ice water. Press C or tap **Water** to remove 10 heat immediately. Each press works, even in quick succession. The water is also available when starting a later level directly.
+- Walk through an igloo doorway to warm up to 99. Your torch goes out on entry. The empty interior stays visible until you move away, and stepping back inside restores warmth again.
 - After level 3, the lodge keeper gives you spring-loaded boots. Jump again near the top of your first leap to clear the higher ledges on levels 4–10.
-- After level 6, speedy boots keep the double jump. Press ↓ (Boost on touchscreens) together with a direction or jump for two seconds of double speed. Turning around cancels the boost. Release ↓ before starting another one.
-- On levels 7–10, shelter under a ledge or move out of the falling snow. An avalanche costs 35 heat, puts out your torch and stops you moving for two seconds.
+- After level 6, speedy boots keep the double jump. Press ↓ (Boost on touchscreens) together with a direction or jump for two seconds of double speed. Turning around cancels the boost. Wait five seconds after it ends, then press the combination again.
+- On levels 7–10, shelter under a ledge or move out of the falling snow. An avalanche costs 20 heat, puts out your torch and stops you moving for two seconds.
 
 Selecting a level directly equips its boots. Clearing a level saves your progress locally for that player. Run `node --test scripts/tests/winter-climb.test.mjs` to check the controls, hazards and generated routes.
 

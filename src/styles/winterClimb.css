@@ -101,7 +101,7 @@
 
 .winter-header {
   display: grid;
-  grid-template-columns: minmax(145px, 1fr) minmax(180px, 430px) minmax(68px, 1fr);
+  grid-template-columns: minmax(145px, 1fr) minmax(180px, 430px) minmax(166px, 1fr);
   align-items: center;
   gap: 18px;
   padding-block: max(10px, env(safe-area-inset-top)) 10px;
@@ -161,9 +161,19 @@
 .winter-temperature[data-heat="cold"] .winter-temperature-track span { background: #7eb2fc; }
 .winter-temperature[data-heat="hot"] .winter-temperature-track span { background: #ff9874; }
 
-.winter-pause {
+.winter-header-actions {
+  display: flex;
+  gap: 7px;
   grid-column: 3;
   justify-self: end;
+}
+
+.winter-water {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #abebff;
 }
 
 .winter-stage {
@@ -358,10 +368,13 @@
     grid-column: 1 / -1;
   }
 
-  .winter-pause {
+  .winter-header-actions {
     grid-row: 1;
     grid-column: 2;
   }
+
+  .winter-header-actions .winter-button { padding-inline: 8px; }
+  .winter-run-label strong { font-size: clamp(16px, 5vw, 19px); }
 }
 
 @media (pointer: coarse), (any-pointer: coarse) {

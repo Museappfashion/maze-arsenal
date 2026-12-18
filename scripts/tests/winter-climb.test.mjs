@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb, winterCamera } from "../../src/game/winterClimb.js";
+import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb, useIceWater, winterCamera } from "../../src/game/winterClimb.js";
 import { WINTER_LEVELS } from "../../src/game/winterLevels.js";
 
 const FRAME = 1 / 60;
@@ -396,11 +396,13 @@ test("random routes have clear takeoffs, alternate paths, and no isolated platfo
 function climbWithControls(world, fps) {
   const player = world.player;
   const speedy = world.level.boots === "speedy";
+  const canBoost = () => speedy && world.avalanche && !world.boostUntil && world.time >= world.boostReadyAt;
   const center = p => p.x + p.width / 2;
   function steer(x, jump = false) {
-    if (world.temperature > (speedy ? 91 : 76)) dropWinterTorch(world);
+    const limit = speedy && !world.gust.active ? 91 : 76;
+    if (world.temperature > limit && !dropWinterTorch(world)) useIceWater(world);
     const stop = player.x + player.vx * Math.abs(player.vx) / (player.grounded ? 2500 : 2600);
-    stepWinterClimb(world, 1 / fps, { left: stop > x + 2, right: stop < x - 2, jump, down: speedy && jump && !player.grounded });
+    stepWinterClimb(world, 1 / fps, { left: stop > x + 2, right: stop < x - 2, jump, down: canBoost() && jump && !player.grounded });
   }
   let current = world.ledges[0];
   while (current.y !== world.shelter.y && world.status === "playing") {
@@ -433,14 +435,21 @@ function climbWithControls(world, fps) {
       }
       else if (world.temperature < (speedy ? 84 : 68) && !world.torchTime &&
           world.torches.some(t => t.ledge === current && !t.collected)) steer(center(current));
-      else if (!speedy && Math.abs(player.x - takeoff) > 6) steer(takeoff);
+      else if (!canBoost() && Math.abs(player.x - takeoff) > 6) steer(takeoff);
       else break;
     }
     steer(x, true);
     for (let i = 0; i < fps * 1.5 && !player.grounded && world.status === "playing"; i++) {
-      steer(x, world.airJump && player.vy >= (speedy ? -220 : -114));
+      steer(x, world.airJump && player.vy >= (canBoost() ? -220 : -114));
     }
-    if (player.y !== next.y) return false;
+    if (player.y !== next.y) {
+      if (world.time >= 360 || world.status !== "playing") return false;
+      for (let i = 0; i < fps * 2 && !player.grounded && world.status === "playing"; i++) steer(center(current));
+      const landed = world.ledges.find(p => p.strength && player.y === p.y && player.x > p.x - 14 && player.x < p.x + p.width + 14);
+      if (!landed) return false;
+      current = landed;
+      continue;
+    }
     current = next;
   }
   for (let i = 0; i < fps && world.status === "playing"; i++) steer(world.shelter.x);
@@ -526,7 +535,7 @@ function practiceSlope(level = 7) {
   return world;
 }
 
-test("speedy boots require Down plus another input, double speed for two seconds and require a fresh press", () => {
+test("a two-second boost needs a chord and is followed by five silent seconds", () => {
   const early = practiceSlope(6);
   advance(early, 0.3, { down: true, right: true });
   assert.equal(early.player.vx, 225);
@@ -543,8 +552,18 @@ test("speedy boots require Down plus another input, double speed for two seconds
   assert.equal(world.player.vx, 450);
   stepWinterClimb(world, FRAME, held);
   assert.equal(world.player.vx, 225);
-  advance(world, 0.2, held);
+  const end = world.time;
+  assert.ok(Math.abs(world.boostReadyAt - end - 5) < 1e-8);
+  stepWinterClimb(world, FRAME);
+  stepWinterClimb(world, FRAME, held);
+  assert.equal(world.player.vx, 225);
   assert.equal(readWinterClimb(world).boostTime, 0);
+  assert.equal(readWinterClimb(world).notice, "");
+  advance(world, 5 - 4 * FRAME);
+  stepWinterClimb(world, FRAME, held);
+  assert.equal(world.boostUntil, 0);
+  advance(world, 0.2, held);
+  assert.equal(world.boostUntil, 0, "a press during the delay is not queued");
   stepWinterClimb(world, FRAME, { right: true });
   stepWinterClimb(world, FRAME, held);
   assert.equal(world.player.vx, 450);
@@ -564,6 +583,7 @@ test("Down works with a jump in either order, and turning ends the burst immedia
     stepWinterClimb(world, FRAME, { right: true, down: true });
     assert.equal(world.boostUntil, 0);
     assert.ok(Math.abs(world.player.vx) <= 225);
+    assert.ok(Math.abs(world.boostReadyAt - world.time - 5) < 1e-8);
     advance(world, 0.4, { right: true, down: true });
     assert.equal(world.player.vx, 225);
   }
@@ -609,7 +629,7 @@ test("an avalanche chills once, extinguishes the torch and locks steering, boost
     y: world.player.y - world.player.height - 1, speed: 240, spans: [{ left: 0, right: 320 }], hit: false,
   };
   stepWinterClimb(world, FRAME, { down: true, right: true });
-  assert.ok(Math.abs(world.temperature - (80 - 35 + FRAME * (14 - 3.6))) < 1e-6);
+  assert.ok(Math.abs(world.temperature - (80 - 20 + FRAME * (14 - 3.6))) < 1e-6);
   assert.equal(world.torchTime, 0);
   assert.equal(world.boostUntil, 0);
   assert.equal(readWinterClimb(world).stunTime, 2);
@@ -621,9 +641,73 @@ test("an avalanche chills once, extinguishes the torch and locks steering, boost
   assert.equal(world.player.y, y);
   assert.equal(world.torchTime, 0);
   assert.equal(world.boostUntil, 0);
-  assert.ok(world.temperature > 37 && world.temperature < 39, "no repeat hit from the same snow");
+  assert.ok(world.temperature > 52 && world.temperature < 54, "no repeat hit from the same snow");
   stepWinterClimb(world, FRAME, input);
   assert.ok(world.player.x < x && world.player.y < y);
-  assert.ok(world.boostUntil > 0);
+  assert.equal(world.boostUntil, 0, "the boost interrupted by the avalanche is still cooling down");
   assert.equal(world.torchTime, 1.6);
+});
+
+test("C cools by ten on every press, including consecutive presses within a frame", () => {
+  for (const level of [1, 3, 4, 7, 10]) {
+    const world = climb(14, level);
+    world.temperature = 99;
+    world.torchTime = 1;
+    for (let i = 1; i < 10; i++) {
+      assert.equal(useIceWater(world), true);
+      assert.equal(world.temperature, 99 - 10 * i);
+    }
+    assert.equal(world.time, 0);
+    assert.equal(world.torchTime, 1);
+    assert.equal(useIceWater(world), true);
+    assert.equal(world.temperature, 0);
+    assert.equal(world.status, "frozen");
+    assert.equal(useIceWater(world), false);
+  }
+});
+
+test("igloos occupy scattered safe ledges without a torch, away from the start and finish", () => {
+  for (const { number, steps } of WINTER_LEVELS) {
+    for (let seed = 1; seed <= 25; seed++) {
+      const world = climb(seed, number);
+      let prev = 0;
+      assert.ok(world.igloos.length >= 3);
+      for (const hut of world.igloos) {
+        const row = world.ledges.findIndex(p => p.y === hut.y && p.x + p.width / 2 === hut.x);
+        const min = number >= 4 ? 7 : 9;
+        assert.ok(row - prev >= min && row - prev <= min + 5);
+        assert.ok(row < steps - 1);
+        assert.ok(world.ledges[row].permanent && !world.ledges[row].brittle);
+        assert.ok(world.torches.every(t => t.ledge !== world.ledges[row]));
+        prev = row;
+      }
+    }
+  }
+});
+
+test("walking into an empty igloo warms to 99 once and water still works inside", () => {
+  const world = climb(9);
+  world.shot.at = Infinity;
+  world.gust.at = Infinity;
+  const hut = world.igloos[0];
+  Object.assign(world.player, { x: hut.x, y: hut.y - 25, grounded: false });
+  stepWinterClimb(world, FRAME);
+  assert.equal(world.insideIgloo, null);
+  assert.ok(world.temperature < 46);
+  Object.assign(world.player, { x: hut.x - 22, y: hut.y, vx: 200, grounded: true });
+  world.torchTime = 2;
+  advance(world, 2 * FRAME, { right: true });
+  assert.equal(world.insideIgloo, hut);
+  assert.equal(world.temperature, 99);
+  assert.equal(world.torchTime, 0);
+  world.player.vx = 0;
+  useIceWater(world);
+  advance(world, 1);
+  assert.ok(Math.abs(world.temperature - 85.4) < 1e-6);
+  advance(world, 0.26, { right: true });
+  assert.equal(world.insideIgloo, null);
+  world.player.vx = 0;
+  advance(world, 0.20, { left: true });
+  assert.equal(world.insideIgloo, hut);
+  assert.ok(world.temperature > 98 && world.temperature <= 99);
 });

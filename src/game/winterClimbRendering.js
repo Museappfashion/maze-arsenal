@@ -1,3 +1,4 @@
+import { drawIgloo, drawSummitCabin } from "./winterPixels.js";
 import { clamp } from "../utils/math.js";
 import { winterCamera } from "./winterClimb.js";
 
@@ -229,25 +230,6 @@ function drawTorch(ctx, x, y, time) {
     [x + 1, y - 17]], "#fff6b8");
 }
 
-function drawShelter(ctx, { x, y }) {
-  const glow = ctx.createRadialGradient(x, y - 25, 8, x, y - 25, 89);
-  glow.addColorStop(0, "#ffcd844b");
-  glow.addColorStop(1, "#ffcd8400");
-  circle(ctx, x, y - 24, 89, glow);
-  ctx.fillStyle = "#754e40";
-  ctx.fillRect(x - 47, y - 68, 94, 68);
-  ctx.fillStyle = "#ad7555";
-  for (let i = 1; i < 6; i++) ctx.fillRect(x - 46, y - i * 11, 92, 2);
-  shape(ctx, [[x - 61, y - 63], [x, y - 108], [x + 61, y - 63]], "#c6e6ee");
-  shape(ctx, [[x - 51, y - 63], [x, y - 98], [x + 51, y - 63]], "#3d3545");
-  ctx.fillStyle = "#402c36";
-  ctx.fillRect(x - 14, y - 43, 28, 43);
-  ctx.fillStyle = "#ffe2a6";
-  ctx.fillRect(x - 11, y - 40, 22, 40);
-  ctx.fillRect(x + 24, y - 49, 14, 15);
-  ctx.fillRect(x - 38, y - 49, 14, 15);
-}
-
 function drawPlayer(ctx, world) {
   const { player, time, torchTime, hitUntil } = world;
   const stride = player.grounded ? Math.sin(time * 24) * Math.min(7, Math.abs(player.vx) / 24) : 5;
@@ -339,7 +321,10 @@ export function drawWinterClimb(ctx, world, width, height) {
   for (const ledge of world.ledges) {
     if (ledge.strength > 0 && visible(ledge.x + ledge.width / 2, ledge.y, ledge.width / 2 + 50)) drawLedge(ctx, ledge, world);
   }
-  if (visible(world.shelter.x, world.shelter.y, 135)) drawShelter(ctx, world.shelter);
+  for (const hut of world.igloos) {
+    if (visible(hut.x, hut.y)) drawIgloo(ctx, hut, hut === world.insideIgloo);
+  }
+  if (visible(world.shelter.x, world.shelter.y, 135)) drawSummitCabin(ctx, world.shelter, world.level.number >= 6);
   for (const torch of world.torches) {
     if (!torch.collected && visible(torch.x, torch.y)) drawTorch(ctx, torch.x, torch.y - 4, world.time);
   }

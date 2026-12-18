@@ -1,13 +1,13 @@
 import { clamp } from "../utils/math.js";
 import { WINTER_LEVELS } from "./winterLevels.js";
 import { createWinterTerrain } from "./winterTerrain.js";
+import { RUN_SPEED, endWinterBoost, updateBoost } from "./winterBoots.js";
 import { nextAvalanche, updateAvalanche } from "./winterAvalanche.js";
 
 const PLAYER_WIDTH = 28;
 const PLAYER_HEIGHT = 38;
 const GRAVITY = 1140;
 const JUMP_SPEED = 506;
-const RUN_SPEED = 225;
 const COOLING_PER_SECOND = 3.6;
 const TORCH_HEAT_PER_SECOND = 14;
 const BALL_RADIUS = 11;
@@ -35,6 +35,8 @@ export function createWinterClimb(random = Math.random, levelNumber = 1) {
     coyoteTime: 0,
     airJump: Boolean(level.boots),
     boostUntil: 0,
+    boostReadyAt: 0,
+    insideIgloo: null,
     boostDirection: 0,
     boostUsed: false,
     stunUntil: 0,
@@ -100,30 +102,11 @@ export function dropWinterTorch(world) {
   return true;
 }
 
-function updateBoost(world, input, direction) {
-  if (world.level.boots !== "speedy") return false;
-  if (!input.down) world.boostUsed = false;
-  const reversed = world.boostDirection * direction < 0;
-  if (world.boostUntil > 0 && (world.time + 1e-8 >= world.boostUntil || reversed)) {
-    world.boostUntil = 0;
-    world.player.vx = clamp(world.player.vx, -RUN_SPEED, RUN_SPEED);
-    if (reversed) {
-      world.boostUsed = Boolean(input.down);
-      return false;
-    }
-  }
-  // One activation per Down press, with either order of the two inputs.
-  if (input.down && !world.boostUsed && (direction || input.jump || input.jumpHeld)) {
-    world.boostUsed = true;
-    if (!world.boostUntil) {
-      world.boostDirection = direction || Math.sign(world.player.vx);
-      world.boostUntil = world.time + 2;
-      world.player.vx = world.player.vx * direction < 0 ? 0 : world.player.vx * 2;
-    }
-  }
-  // A jump straight up leaves the first horizontal direction open.
-  if (world.boostUntil && !world.boostDirection) world.boostDirection = direction;
-  return world.boostUntil > 0;
+export function useIceWater(world) {
+  if (world.status !== "playing") return false;
+  world.temperature = Math.max(0, world.temperature - 10);
+  if (!world.temperature) world.status = "frozen";
+  return true;
 }
 
 function movePlayer(world, dt, input, wind) {
@@ -143,7 +126,7 @@ function movePlayer(world, dt, input, wind) {
   const traction = direction ? ICE_TRACTION : ICE_DRAG;
   const acceleration = (!player.grounded ? 1300 : wind ? 1850 : traction) * multiplier;
   player.vx += clamp(targetSpeed - player.vx, -acceleration * dt, acceleration * dt);
-  if (world.boostUntil && world.boostDirection * player.vx < 0) world.boostUntil = 0;
+  if (world.boostUntil && world.boostDirection * player.vx < 0) endWinterBoost(world);
   if (direction) player.facing = direction;
 
   world.jumpBuffer = input.jump ? 0.14 : Math.max(0, world.jumpBuffer - dt);
@@ -214,6 +197,19 @@ function updateTemperature(world, dt, wind) {
       showNotice(world, "Torch lit · drop it if you get too warm");
     }
   }
+}
+
+function enterIgloo(world) {
+  const { player } = world;
+  const doorway = player.grounded && world.igloos.find(hut =>
+    hut.y === player.y && Math.abs(player.x - hut.x) <= 18);
+  if (doorway && doorway !== world.insideIgloo) {
+    // A burning torch at 99 would end the run before the next input.
+    world.torchTime = 0;
+    world.temperature = 99;
+    if (world.notice.startsWith("Torch")) world.noticeUntil = 0;
+  }
+  world.insideIgloo = doorway || null;
 }
 
 function meltIce(world, dt) {
@@ -307,6 +303,7 @@ export function stepWinterClimb(world, dt, input = {}, viewport) {
   const wind = updateWind(world, seconds, !stunned && (input.jump || world.jumpBuffer > 0));
   movePlayer(world, seconds, stunned ? {} : input, stunned ? 0 : wind);
   updateTemperature(world, seconds, wind);
+  enterIgloo(world);
   meltIce(world, seconds);
   updateSnowballs(world, seconds);
   launchSnowball(world, viewport);

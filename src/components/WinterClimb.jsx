@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb } from "../game/winterClimb.js";
+import { createWinterClimb, dropWinterTorch, readWinterClimb, stepWinterClimb, useIceWater } from "../game/winterClimb.js";
 import { WINTER_LEVELS } from "../game/winterLevels.js";
 import { playerProgressId } from "../services/playerProgress.js";
 import { drawWinterClimb } from "../game/winterClimbRendering.js";
@@ -14,7 +14,7 @@ const JUMP_KEYS = [" ", "w", "arrowup"];
 
 const RESULTS = {
   frozen: ["You froze", "Use the torches to stay warm and dodge incoming snowballs."],
-  overheated: ["You overheated", "Drop your torch when the temperature gets close to the hot end."],
+  overheated: ["You overheated", "Use ice water to cool down by 10, or drop your torch."],
   fell: ["You fell", "Jump between ledges before the ice melts beneath you."],
 };
 
@@ -137,6 +137,7 @@ export function WinterClimb({ onBack, playerName }) {
 
   const start = number => {
     if (phaseRef.current === "playing") return;
+    const showBase = number === 1 && phaseRef.current === "ready";
     // Keep the previewed terrain on start. Retries and new levels get fresh layouts.
     if (phaseRef.current !== "ready" || worldRef.current.level.number !== number) {
       worldRef.current = createWinterClimb(Math.random, number);
@@ -144,12 +145,24 @@ export function WinterClimb({ onBack, playerName }) {
     setPausedWorld(null);
     setProgress(previous => ({ ...previous, selected: number }));
     setHud(readWinterClimb(worldRef.current));
+    if (showBase) changePhase("lodge");
+    else beginPlay();
+  };
+
+  const beginPlay = () => {
     changePhase("playing");
     void recordGameStarted({ playerName });
   };
 
   const dropTorch = useCallback(() => {
     if (phaseRef.current === "playing" && dropWinterTorch(worldRef.current)) {
+      setHud(readWinterClimb(worldRef.current));
+    }
+  }, []);
+
+  const drinkWater = useCallback(() => {
+    if (phaseRef.current === "playing" && useIceWater(worldRef.current)) {
+      canvasRef.current?.focus({ preventScroll: true });
       setHud(readWinterClimb(worldRef.current));
     }
   }, []);
@@ -181,6 +194,7 @@ export function WinterClimb({ onBack, playerName }) {
         if (!event.repeat) jump.current = true;
       }
       if (key === "e" && !event.repeat) dropTorch();
+      if (key === "c" && !event.repeat) drinkWater();
     }
 
     const keyUp = (event) => keys.current.delete(event.key.toLowerCase());
@@ -197,7 +211,7 @@ export function WinterClimb({ onBack, playerName }) {
       window.removeEventListener("pagehide", pause);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [backToPause, changePhase, dropTorch, pause, pausedWorld]);
+  }, [backToPause, changePhase, drinkWater, dropTorch, pause, pausedWorld]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -322,19 +336,33 @@ export function WinterClimb({ onBack, playerName }) {
 
   return (
     <main className="winter-screen">
-      {phase === "lodge" && <WinterLodge level={level.number} onLeave={() => start(next.number)} />}
+      {phase === "lodge" && <WinterLodge level={level.number}
+        onLeave={level.number === 1 ? beginPlay : () => start(next.number)} />}
       <header className="winter-header">
         <div className="winter-run-label" data-level={level.number}>
           <strong>Winter Climb</strong>
           <span>Level {level.number}/{WINTER_LEVELS.length} · {Math.round(hud.progress * 100)}% · {formatTime(hud.time)}</span>
         </div>
         <TemperatureBar temperature={hud.temperature} />
-        {playing && <button type="button" className="winter-button winter-pause" onClick={pause}>Pause</button>}
+        {playing && (
+          <div className="winter-header-actions">
+            <button type="button" className="winter-button winter-water" onClick={drinkWater}
+              aria-label="Ice water, cool down by 10" title="Ice water (C) · −10 heat">
+              <svg viewBox="0 0 16 20" width="14" height="19" aria-hidden="true">
+                <path d="M5 1h6v5l3 3v9H2V9l3-3Z" fill="#21496a" stroke="#94e1fa" strokeWidth="1.6" />
+                <path d="M4 11h3v1h5v4H4Z" fill="#85dffc" />
+                <path d="M4 2h8" stroke="#d4f7ff" strokeWidth="3" />
+              </svg>
+              Water
+            </button>
+            <button type="button" className="winter-button winter-pause" onClick={pause}>Pause</button>
+          </div>
+        )}
       </header>
 
       <div className="winter-stage">
         <canvas ref={canvasRef} className="winter-canvas" tabIndex={playing ? 0 : -1}
-          aria-label={`Winter Climb. A and D or the arrow keys to move, Space to jump, E to drop your torch. ${controls}`} />
+          aria-label={`Winter Climb. A and D or the arrow keys to move, Space to jump, E to drop your torch, C for ice water. ${controls}`} />
         {playing && level.boots && (
           <div className="winter-gear" data-active={hud.boostTime > 0}>
             <span aria-hidden="true">{hud.airJump ? "↑↑" : "·"}</span>
@@ -386,7 +414,7 @@ export function WinterClimb({ onBack, playerName }) {
 
       <footer className="winter-footer">
         <p className="winter-keys">A / D or ← / → to move · Space to {level.boots ? "double jump" : "jump"}
-          {speedy && " · ↓ + move or jump to boost"} · E to drop torch · Esc to pause</p>
+          {speedy && " · ↓ + move or jump to boost"} · C for water · E to drop torch · Esc to pause</p>
         {playing && (
           <div className="winter-controls" aria-label="Touch controls" data-speedy={speedy}>
             <div className="winter-movement">

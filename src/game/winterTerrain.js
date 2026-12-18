@@ -93,6 +93,16 @@ export function createWinterTerrain(random, level) {
     }
     if (i === nextTorch) nextTorch += torchSpacing + (random() < extraGapChance ? 1 : 0);
   }
+  // Reserve an existing main-route landing, never the summit or a torch.
+  const igloos = [];
+  const spacing = () => level.boots ? int(7, 11) : int(9, 13);
+  for (let row = spacing(); row < level.steps - 3; row += spacing()) {
+    if (torches.some(torch => torch.ledge === ledges[row])) row++;
+    const ledge = ledges[row];
+    ledge.permanent = true;
+    ledge.brittle = false;
+    igloos.push({ x: ledge.x + ledge.width / 2, y: ledge.y, width: ledge.width });
+  }
   return {
     width: WIDTH,
     height: startY + 80,
@@ -100,6 +110,7 @@ export function createWinterTerrain(random, level) {
     startY,
     ledges,
     torches,
+    igloos,
     shelter: { x: summit.x + summit.width / 2, y: summit.y },
   };
 }

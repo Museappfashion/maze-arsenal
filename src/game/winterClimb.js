@@ -11,12 +11,11 @@ const COOLING_PER_SECOND = 3.6;
 const TORCH_HEAT_PER_SECOND = 13;
 const BALL_RADIUS = 11;
 const SNOWBALL_CHILL = 20;
-const GUST_WARNING = 1.1;
-const GUST_DRIFT = 20;
+const COUNTER_DRIFT_DISTANCE = 40;
 const SHOT_WARNING = 0.75;
 
 function nextGust(time, random) {
-  return { at: time + 5.5 + random() * 3.5, direction: random() < 0.5 ? -1 : 1 };
+  return { at: time + 5.5 + random() * 3.5, direction: random() < 0.5 ? -1 : 1, active: false };
 }
 
 export function createWinterClimb(random = Math.random, levelNumber = 1) {
@@ -58,9 +57,24 @@ export function winterCamera(world, { width = 800, height = 500 } = {}) {
   };
 }
 
-function updateWind(world, dt) {
-  if (world.time >= world.gust.at + world.level.gustSeconds) world.gust = nextGust(world.time, world.random);
-  const wind = world.time >= world.gust.at ? world.gust.direction : 0;
+function updateWind(world, dt, jumping) {
+  const { gust, level, time, player } = world;
+  if (gust.active && time >= gust.at + level.gustSeconds) {
+    world.gust = nextGust(time, world.random);
+  } else if (!gust.active && time >= gust.at && player.grounded && !jumping) {
+    // Start sudden gusts on firm footing. A jump already in progress should
+    // not become impossible halfway across a gap.
+    const ledge = world.ledges.find(p => p.strength > 0 && !p.brittle && p.y === player.y &&
+      player.x + player.width / 2 > p.x && player.x - player.width / 2 < p.x + p.width);
+    if (ledge) {
+      const offset = player.x - ledge.x;
+      const room = gust.direction > 0 ? ledge.width - offset : offset;
+      if (room < COUNTER_DRIFT_DISTANCE + 18 && room < ledge.width / 2) gust.direction *= -1;
+      gust.at = time;
+      gust.active = true;
+    }
+  }
+  const wind = world.gust.active ? world.gust.direction : 0;
   world.snowDrift += wind * 360 * dt;
   return wind;
 }
@@ -83,9 +97,10 @@ function movePlayer(world, dt, input, wind) {
   let targetSpeed = direction * RUN_SPEED;
   if (wind) {
     // Even a full counter-steer leaves a small downwind drift.
-    const speed = direction === -wind ? GUST_DRIFT : direction === wind ? RUN_SPEED + 65 : 100;
+    const drift = COUNTER_DRIFT_DISTANCE / world.level.gustSeconds;
+    const speed = direction === -wind ? drift : direction === wind ? RUN_SPEED + 65 : 100;
     targetSpeed = wind * speed;
-    player.vx = wind * Math.max(GUST_DRIFT, wind * player.vx);
+    player.vx = wind * Math.max(drift, wind * player.vx);
   }
   const acceleration = player.grounded ? 1850 : 1300;
   player.vx += clamp(targetSpeed - player.vx, -acceleration * dt, acceleration * dt);
@@ -160,12 +175,12 @@ function meltIce(world, dt) {
   const { player, temperature } = world;
   const warmth = clamp((temperature - 30) / 70, 0, 1);
   for (const ledge of world.ledges) {
-    if (!ledge.ice || ledge.strength === 0) continue;
+    if (!ledge.ice || ledge.permanent || ledge.strength === 0) continue;
     const onIce = player.grounded && player.y === ledge.y &&
       player.x + player.width / 2 > ledge.x && player.x - player.width / 2 < ledge.x + ledge.width;
     if (onIce && ledge.brittle && ledge.crackLeft == null) {
       ledge.crackLeft = world.level.crackSeconds;
-      showNotice(world, "Ice cracking · jump now");
+      ledge.crackX = clamp(player.x - ledge.x, 10, ledge.width - 10);
     }
     // Once a fracture starts it keeps spreading even after the player jumps away.
     if (ledge.crackLeft != null) {
@@ -182,7 +197,7 @@ function meltIce(world, dt) {
     if (onIce) {
       player.grounded = false;
       world.coyoteTime = 0.1;
-      showNotice(world, "The ice gave way");
+      if (!ledge.brittle) showNotice(world, "The ice gave way");
     }
   }
 }
@@ -203,9 +218,11 @@ function launchSnowball(world, viewport) {
   }
   if (time < shot.at) return;
   const { x, y } = snowballOrigin(world, camera);
-  const targetX = player.x + player.vx * 0.15;
-  const targetY = player.y - player.height / 2;
-  const flight = clamp(Math.abs(targetX - x) / 405, 0.76, 1.55);
+  // Lead a moving climber at release, then leave the trajectory ballistic.
+  const flight = clamp(Math.abs(player.x - x) / 445, 0.67, 1.38) * (0.94 + random() * 0.12);
+  const lead = flight * 0.78;
+  const targetX = clamp(player.x + player.vx * lead, 0, world.width);
+  const targetY = player.y - player.height * 0.61 + clamp(player.vy * 0.09, -25, 18);
   // Cap the arc on wide screens so it keeps the same clearance under overhead ice.
   const gravity = Math.min(350, 240 / (flight * flight));
   world.balls.push({
@@ -250,7 +267,7 @@ export function stepWinterClimb(world, dt, input = {}, viewport) {
   // Bound a stalled frame so physics never jumps through a ledge.
   const seconds = Math.min(dt, 1 / 30);
   world.time += seconds;
-  const wind = updateWind(world, seconds);
+  const wind = updateWind(world, seconds, input.jump || world.jumpBuffer > 0);
   movePlayer(world, seconds, input, wind);
   updateTemperature(world, seconds, wind);
   meltIce(world, seconds);
@@ -273,8 +290,8 @@ export function readWinterClimb(world) {
     torchTime: world.torchTime,
     status: world.status,
     progress: clamp((world.startY - world.highPoint) / (world.startY - world.shelter.y), 0, 1),
-    gustDirection: world.time >= world.gust.at - GUST_WARNING ? world.gust.direction : 0,
-    gustActive: world.time >= world.gust.at,
+    gustDirection: world.gust.active ? world.gust.direction : 0,
+    gustActive: Boolean(world.gust.active),
     notice: world.time < world.noticeUntil ? world.notice : "",
   };
 }

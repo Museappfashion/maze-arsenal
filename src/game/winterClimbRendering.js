@@ -102,7 +102,7 @@ function drawSky(ctx, width, height, camera, world) {
     }
   }
 
-  const wind = time >= gust.at ? gust.direction : 0;
+  const wind = gust.active ? gust.direction : 0;
   const span = width + 100;
   ctx.strokeStyle = "#c6f0ff80";
   ctx.lineWidth = 1.5;
@@ -123,27 +123,62 @@ function drawSky(ctx, width, height, camera, world) {
   ctx.stroke();
 }
 
+// Grow connected fissures away from the impact. The geometry stays fixed
+// between frames so the cracks spread without flickering.
+function drawFractures(ctx, ledge, damage) {
+  const { x, y, width, depth, crackX = width / 2 } = ledge;
+  const reach = damage * (width + 8);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, width, depth);
+  ctx.clip();
+  ctx.translate(x + crackX, y);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-4, 6);
+  ctx.lineTo(2, 10);
+  ctx.lineTo(-3, depth);
+  for (const sign of [-1, 1]) {
+    let dx = 0;
+    let dy = 8;
+    ctx.moveTo(-1, dy);
+    for (let i = 0; dx < reach; i++) {
+      const step = 7 + (i * 7 + x) % 8;
+      const fraction = Math.min(1, (reach - dx) / step);
+      const endY = i % 2 ? 11 + (i + x) % 4 : 3 + (i + y) % 4;
+      dx += fraction * step;
+      dy += (endY - dy) * fraction;
+      ctx.lineTo(sign * dx, dy);
+      const branch = clamp((reach - dx) / 14, 0, 1);
+      if (branch > 0) {
+        const tip = i % 2 ? depth : 0;
+        ctx.lineTo(sign * (dx + 4 * branch), dy + (tip - dy) * branch);
+        ctx.moveTo(sign * dx, dy);
+      }
+    }
+  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#efffffbb";
+  ctx.lineWidth = 2.8 + damage * 2;
+  ctx.stroke();
+  ctx.strokeStyle = "#12294c";
+  ctx.lineWidth = 1.1 + damage * 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawLedge(ctx, ledge, world) {
-  const { x, y, width, ice, strength, brittle, crackLeft, depth = 16 } = ledge;
+  const { x, y, width, permanent, strength, brittle, crackLeft, depth = 16 } = ledge;
   const { time } = world;
   const bottom = y + depth;
-  if (!ice) {
-    ctx.fillStyle = "#10283e";
-    ctx.fillRect(x, y, width, depth);
-    ctx.fillStyle = "#395d75";
-    ctx.fillRect(x + 2, y + 4, width - 4, depth - 7);
-    ctx.fillStyle = "#e0f6fc";
-    ctx.fillRect(x, y, width, 5);
-    return;
-  }
-
-  // The full slab stays solid until it breaks. Only the decorative tips recede.
-  const cracking = brittle && crackLeft != null;
   const iceColor = ctx.createLinearGradient(0, y, 0, bottom);
-  iceColor.addColorStop(0, brittle ? "#f2ddff" : "#9ce6fd");
-  iceColor.addColorStop(1, brittle ? "#9564d9" : "#328bab");
+  iceColor.addColorStop(0, brittle ? "#f2ddff" : permanent ? "#deffff" : "#9ce6fd");
+  iceColor.addColorStop(1, brittle ? "#9564d9" : permanent ? "#6395d4" : "#328bab");
   ctx.fillStyle = iceColor;
   ctx.fillRect(x, y, width, depth);
+  for (let i = 8; i < width - 19; i += 30) {
+    shape(ctx, [[x + i, bottom], [x + i + 8, y + 3], [x + i + 19, y + 3]], "#f5ffff50");
+  }
   const count = Math.floor(width / 20);
   for (let i = 0; i < count; i++) {
     const baseX = x + (i + 0.5) * width / count;
@@ -159,29 +194,11 @@ function drawLedge(ctx, ledge, world) {
   ctx.fillStyle = brittle ? "#f8efff" : "#e1fbff";
   ctx.fillRect(x, y, width, 4);
 
-  if (brittle || strength < 0.58) {
-    ctx.strokeStyle = brittle ? "#44256e" : "#125674";
-    ctx.lineWidth = cracking ? 3 : 2;
-    ctx.beginPath();
-    for (let i = 17; i < width - 10; i += cracking ? 20 : 31) {
-      ctx.moveTo(x + i, y + 1);
-      ctx.lineTo(x + i - 5, y + 7);
-      ctx.lineTo(x + i + 1, y + 10);
-      ctx.lineTo(x + i - 3, bottom);
-      if (brittle) {
-        ctx.moveTo(x + i - 5, y + 7);
-        ctx.lineTo(x + i - 11, y + 5);
-      }
-    }
-    ctx.stroke();
-  }
-  if (cracking) {
-    // A shrinking stripe at the player's feet stays readable on small screens.
-    const fraction = clamp(crackLeft / world.level.crackSeconds, 0, 1);
-    ctx.fillStyle = "#2a163d";
-    ctx.fillRect(x, y, width, 6);
-    ctx.fillStyle = fraction > 0.35 ? "#ffdf88" : "#ff796a";
-    ctx.fillRect(x, y, width * fraction, 5);
+  if (brittle && crackLeft != null) {
+    const progress = 1 - crackLeft / world.level.crackSeconds;
+    drawFractures(ctx, ledge, 0.08 + 0.92 * progress);
+  } else if (strength < 0.58) {
+    drawFractures(ctx, ledge, 1 - strength / 0.58);
   }
 }
 

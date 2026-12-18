@@ -325,12 +325,6 @@ export function WinterClimb({ onBack, playerName }) {
       <div className="winter-stage">
         <canvas ref={canvasRef} className="winter-canvas" tabIndex={playing ? 0 : -1}
           aria-label="Winter Climb platformer. Use A and D or the arrow keys to move, Space to jump, and E to drop your torch." />
-        {playing && hud.gustDirection !== 0 && (
-          <div className="winter-wind" data-active={hud.gustActive} role="status">
-            {hud.gustActive ? "Gust" : "Gust coming"} {hud.gustDirection > 0 ? "→" : "←"}
-            {hud.gustActive && (hud.gustDirection > 0 ? " · Hold ←" : " · Hold →")}
-          </div>
-        )}
         {playing && hud.notice && <div className="winter-notice" role="status">{hud.notice}</div>}
         {!playing && (
           <div className="winter-overlay">
@@ -344,7 +338,7 @@ export function WinterClimb({ onBack, playerName }) {
                 <p>{description}</p>
                 {ready && (
                   <p className="winter-instructions">
-                    Platforms are solid. Lean into gusts. Drop your {level.torchSeconds}s torch before you overheat.
+                    Platforms are solid. Drop your {level.torchSeconds}s torch before you overheat.
                   </p>
                 )}
               </div>

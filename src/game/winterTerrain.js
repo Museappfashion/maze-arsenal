@@ -9,7 +9,7 @@ const DEPTH = 16;
 const HEADROOM = 168;
 
 function platform(x, y, width) {
-  return { x, y, width, depth: DEPTH, strength: 1, ice: false, brittle: false, crackLeft: null };
+  return { x, y, width, depth: DEPTH, strength: 1, ice: true, permanent: true, brittle: false, crackLeft: null };
 }
 
 function gap(a, b) {
@@ -88,7 +88,7 @@ export function createWinterTerrain(random, level) {
     for (const [branch, ledge] of rows[i].entries()) {
       const brittle = !!level.crackSeconds && (i + branch) % crackSpacing === 2;
       ledge.brittle = brittle;
-      ledge.ice = brittle || i === 1 || (i + branch) % 3 !== 0;
+      ledge.permanent = !brittle && i !== 1 && (i + branch) % 3 === 0;
       if ((i - 1) % torchSpacing === 0) {
         torches.push({ x: ledge.x + ledge.width / 2, y: ledge.y, ledge });
       }
